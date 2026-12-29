@@ -1,0 +1,38 @@
+/* 面板與手機頁共用的顏色與旋鈕。 */
+:root {
+  color-scheme: light dark;
+  --back: #f2f2f1; --raise: #ffffff; --line: #d3d1ce; --text: #1f1d1b; --muted: #5f5a55; --accent: #a34f1c; --danger: #b3362d;
+  --disc: #211f1d; --rim: #211f1d; --dot: #46413c; --lit: #f6e7da; --rest: #a59384;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --back: #1b1a19; --raise: #2b2927; --line: #3d3a37; --text: #f3f0ec; --muted: #b5aea6; --accent: #e9a26b; --danger: #ff9d91;
+    --disc: #131211; --rim: #3d3a37; --dot: #38332f;
+  }
+}
+[hidden] { display: none !important; }
+.dial { position: relative; touch-action: none; cursor: grab; border-radius: 50%; user-select: none; -webkit-user-select: none; }
+.dial.turning { cursor: grabbing; }
+.dial[aria-disabled="true"] { cursor: default; }
+.dial svg { display: block; width: 100%; }
+.dial circle { fill: var(--dot); transition: fill 160ms; }
+.dial .disc { fill: var(--disc); stroke: var(--rim); }
+.dial .lit { fill: var(--rest); }
+.dial.playing .lit { fill: var(--lit); }
+.dial.busy circle:not(.disc) { animation: seek 1.6s linear infinite; animation-delay: calc(var(--turn) * 1.6s - 1.6s); }
+@keyframes seek { 0% { fill: var(--dot); } 82% { fill: var(--dot); } 97% { fill: var(--lit); } 100% { fill: var(--dot); } }
+.play {
+  position: absolute; inset: 0; margin: auto; width: 33%; height: 33%; padding: 0; cursor: pointer;
+  border: 0; border-radius: 50%; background: var(--lit); color: #1b1a19; transition: transform 120ms;
+}
+.play:active { transform: scale(0.95); }
+.play:disabled { background: var(--rest); cursor: default; }
+.play svg { width: 42%; margin: auto; }
+.play path { fill: currentColor; }
+.play .go, .dial.on .play .halt { display: block; }
+.play .halt, .dial.on .play .go { display: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { transition: none !important; animation: none !important; }
+  .dial.busy circle:not(.disc) { fill: var(--rest); }
+}

@@ -1,0 +1,9 @@
+target/
+/app/src-tauri/gen/
+/Staging/
+/Archive/
+*.log
+*.exe
+*.zip
+.env*
+/dist/

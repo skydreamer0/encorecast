@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "工作列面板可以使用的功能",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

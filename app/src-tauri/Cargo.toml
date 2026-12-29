@@ -1,0 +1,28 @@
+[package]
+name = "tingbo-app"
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.90"
+description = "Tray window for Tingbo"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "Tingbo-Tray"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde_json = "1"
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
+[profile.release]
+strip = true
