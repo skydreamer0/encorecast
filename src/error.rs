@@ -11,19 +11,52 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 /// (代碼, 結束碼, 意思)。`schema` 指令直接輸出這張表。
 pub const CODES: &[(&str, i32, &str)] = &[
-    ("internal", 1, "未預期的錯誤"),
-    ("usage", 2, "指令或參數不正確"),
-    ("device_not_found", 3, "找不到指定的音響"),
-    ("device_unreachable", 3, "音響沒有回應"),
-    ("device_rejected", 3, "音響拒絕了控制指令"),
-    ("engine_missing", 4, "找不到 swyh-rs-cli.exe"),
-    ("engine_failed", 4, "聲音引擎沒有成功啟動"),
-    ("port_busy", 4, "串流連接埠被其他程式占用"),
-    ("playback_stalled", 5, "音響接受了串流，但播放時間沒有前進"),
-    ("taken_over", 5, "音響改播其他來源，已停止轉送"),
-    ("source_not_found", 6, "找不到指定的 Windows 音訊輸出"),
-    ("audio_failed", 6, "無法讀取 Windows 音訊裝置"),
-    ("not_heard", 6, "麥克風聽不清楚，無法對齊"),
+    ("internal", 1, key!("Unexpected error")),
+    ("usage", 2, key!("Wrong command or argument")),
+    ("device_not_found", 3, key!("The speaker was not found")),
+    ("device_unreachable", 3, key!("The speaker did not respond")),
+    (
+        "device_rejected",
+        3,
+        key!("The speaker refused a control command"),
+    ),
+    ("engine_missing", 4, key!("swyh-rs-cli.exe was not found")),
+    ("engine_failed", 4, key!("The audio engine did not start")),
+    (
+        "port_busy",
+        4,
+        key!("Another program is using the streaming port"),
+    ),
+    (
+        "old_version_running",
+        4,
+        key!("The old version, from before the rename, is still running"),
+    ),
+    (
+        "playback_stalled",
+        5,
+        key!("The speaker accepted the stream, but its playback time is not moving"),
+    ),
+    (
+        "taken_over",
+        5,
+        key!("The speaker switched to another source, so streaming stopped"),
+    ),
+    (
+        "source_not_found",
+        6,
+        key!("The Windows audio output was not found"),
+    ),
+    (
+        "audio_failed",
+        6,
+        key!("Could not read the Windows audio devices"),
+    ),
+    (
+        "not_heard",
+        6,
+        key!("The microphone could not hear clearly enough to align"),
+    ),
 ];
 
 pub fn err(code: &str, message: impl Into<String>, fix: impl Into<String>) -> Error {
@@ -42,6 +75,10 @@ impl Error {
 }
 impl From<std::io::Error> for Error {
     fn from(e: std::io::Error) -> Self {
-        err("internal", e.to_string(), "確認設定資料夾可以寫入")
+        err(
+            "internal",
+            e.to_string(),
+            t!("Make sure the settings folder is writable"),
+        )
     }
 }

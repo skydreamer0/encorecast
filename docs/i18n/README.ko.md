@@ -4,13 +4,13 @@
 
 **오래된 네트워크 스피커에 앙코르를.** EncoreCast는 Windows PC에서 재생 중인 소리를 Wi-Fi로 DLNA 스피커에 보냅니다.
 
-> 개발 중(0.3.0)이며, 지금까지 스피커 한 기종에서만 테스트했습니다. 패널, 명령줄 메시지, 링크된 안내서는 현재 번체 중국어로만 제공됩니다. 명령 이름은 프로젝트의 옛 이름인 `tingbo`를 그대로 씁니다.
+> 개발 중(0.3.0)이며, 지금까지 스피커 한 기종에서만 테스트했습니다. 패널과 명령줄 메시지는 영어와 번체 중국어로 제공됩니다. 링크된 안내서는 현재 번체 중국어로만 제공됩니다.
 
 ## 이런 점이 좋습니다
 
 - **스피커가 보이지 않나요?** IP 주소로 직접 추가하세요.
 - **연결됐는데 소리가 안 나나요?** 여러 형식을 차례로 시도하고, 스피커의 재생 시간이 실제로 흐를 때만 성공으로 판단합니다.
-- **원인을 모르겠나요?** `tingbo doctor`가 단계별로 점검하고 해결 방법을 알려 줍니다. 설정은 바꾸지 않습니다.
+- **원인을 모르겠나요?** `encorecast doctor`가 단계별로 점검하고 해결 방법을 알려 줍니다. 설정은 바꾸지 않습니다.
 - **연결이 끊겼나요?** 자동으로 다시 연결합니다. 스피커에서 다른 소스를 재생하면 방해하지 않고 물러납니다.
 
 ## 필요한 것
@@ -30,10 +30,10 @@ git clone https://github.com/skydreamer0/encorecast.git
 cd encorecast
 cargo build --release
 cargo build --release --manifest-path app/src-tauri/Cargo.toml
-Copy-Item app\src-tauri\target\release\Tingbo-Tray.exe target\release\
+Copy-Item app\src-tauri\target\release\EncoreCast-Tray.exe target\release\
 ```
 
-`Tingbo-Tray.exe`와 `tingbo.exe`는 같은 폴더에 두세요. `Tingbo-Tray.exe`를 열면 작업 표시줄 패널을 쓸 수 있고, 아래 명령줄로도 사용할 수 있습니다.
+`EncoreCast-Tray.exe`와 `encorecast.exe`는 같은 폴더에 두세요. `EncoreCast-Tray.exe`를 열면 작업 표시줄 패널을 쓸 수 있고, 아래 명령줄로도 사용할 수 있습니다.
 
 ## 사용법
 
@@ -41,12 +41,12 @@ Copy-Item app\src-tauri\target\release\Tingbo-Tray.exe target\release\
 
 ```powershell
 cd target\release
-.\tingbo devices
-.\tingbo add 192.0.2.10
-.\tingbo sources
-.\tingbo start --source "Realtek Digital Output" --volume 15
-.\tingbo doctor
-.\tingbo stop
+.\encorecast devices
+.\encorecast add 192.0.2.10
+.\encorecast sources
+.\encorecast start --source "Realtek Digital Output" --volume 15
+.\encorecast doctor
+.\encorecast stop
 ```
 
 - `devices`에서 스피커를 찾았다면 `add`는 건너뛰어도 됩니다.
@@ -56,19 +56,20 @@ cd target\release
 ## 더 많은 기능
 
 - **작업 표시줄 패널:** 앨범 표지, Spotify 재생 제어, 음량, 취침 타이머, 단축키. [패널 안내](../../docs/panel.md)
-- **iPhone과 Siri:** 웹 페이지나 단축어로 제어합니다. 기본값은 꺼짐입니다. [Siri 안내](../../docs/siri.md)
-- **장면:** 귀가, 아침, 취침 전, 외출. 매일 실행할 시간도 정할 수 있습니다. [장면 안내](../../docs/scenes.md)
+- **iPhone과 Siri:** 웹 페이지나 단축어로 제어합니다. 기본값은 꺼짐입니다. [Siri 안내](../../docs/siri.md) 미리 만들어 둔 Siri 단축어는 현재 중국어 번체로만 제공됩니다. 휴대폰용 페이지는 최근 새로 디자인했으며 아직 실제 iPhone에서 확인하지 않았습니다.
+- **장면:** 귀가, 아침, 취침 전, 외출. 요일별로 실행 시간을 정할 수 있고, 음량을 서서히 높여 깨워 줄 수도 있습니다. [장면 안내](../../docs/scenes.md)
+- **자동 연결:** Spotify 재생이 시작되면 연결하고, 10분 동안 소리가 없으면 연결을 끊습니다. 기본값은 꺼짐입니다. 새 기능이며, 자동 연결 해제는 아직 실제 스피커에서 확인하지 않았습니다.
 - **두 출력에서 함께 재생:** 모니터나 헤드폰을 스피커와 동시에 사용할 수 있습니다. 자동 맞춤은 실험 기능입니다.
 
 ## AI 에이전트용
 
-어떤 명령이든 `--json`을 붙이면 JSON 객체 하나만 출력합니다. 전체 명령과 오류 코드는 `tingbo schema`로 확인하세요. EncoreCast는 stdio 방식의 MCP 서버이기도 합니다.
+어떤 명령이든 `--json`을 붙이면 JSON 객체 하나만 출력합니다. 전체 명령과 오류 코드는 `encorecast schema`로 확인하세요. EncoreCast는 stdio 방식의 MCP 서버이기도 합니다.
 
 ```json
 {
   "mcpServers": {
     "encorecast": {
-      "command": "C:\\path\\to\\tingbo.exe",
+      "command": "C:\\path\\to\\encorecast.exe",
       "args": ["mcp"]
     }
   }
@@ -88,8 +89,8 @@ cd target\release
 
 ## 알아 두세요
 
-- PC가 켜져 있고 절전 상태가 아니어야 합니다.
-- 버퍼를 늘리면 대체로 끊김이 줄어듭니다: `tingbo buffer 5`. 대신 재생 시작과 일시정지가 느려집니다.
+- PC가 켜져 있고 절전 상태가 아니어야 합니다. 스피커에서 소리가 나는 동안에는 PC가 유휴 상태로 절전 모드에 들어가지 않게 합니다. 끄려면 `encorecast awake off`를 실행하세요.
+- 버퍼를 늘리면 대체로 끊김이 줄어듭니다: `encorecast buffer 5`. 대신 재생 시작과 일시정지가 느려집니다.
 - 휴대폰 제어는 암호화되지 않은 HTTP를 사용하며, 그 주소는 비밀번호와 같습니다. 신뢰하는 가정용 네트워크에서만 쓰고, 포트를 인터넷에 열지 마세요.
 
 ## 라이선스

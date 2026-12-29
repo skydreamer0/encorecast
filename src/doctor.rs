@@ -14,24 +14,31 @@ fn check(id: &str, level: &str, detail: impl Into<String>, fix: Option<String>) 
     json!({"id": id, "status": level, "detail": detail.into(), "fix": fix})
 }
 fn bad(id: &str, e: &Error) -> Value {
-    check(id, "fail", &e.message, Some(e.fix.clone()))
+    let mut c = check(id, "fail", &e.message, Some(e.fix.clone()));
+    c["code"] = json!(e.code);
+    c
 }
 
 /// 列出與引擎或連接埠有關的輸入規則，一行一條：動作|程式符合|遠端位址
-const FIREWALL: &str = r#"$p=(New-Object -ComObject HNetCfg.FwPolicy2); foreach($r in $p.Rules){ if($r.Enabled -and $r.Direction -eq 1){ $a=[string]$r.ApplicationName; $isApp=$a -and ([Environment]::ExpandEnvironmentVariables($a) -ieq $env:TINGBO_FW_EXE); $isPort=(-not $a) -and $r.Protocol -eq 6 -and ((([string]$r.LocalPorts) -split ',') -contains $env:TINGBO_FW_PORT); if($isApp -or $isPort){ $act=if($r.Action -eq 1){'allow'}else{'block'}; "$act|$($r.RemoteAddresses)" } } }"#;
+const FIREWALL: &str = r#"$p=(New-Object -ComObject HNetCfg.FwPolicy2); foreach($r in $p.Rules){ if($r.Enabled -and $r.Direction -eq 1){ $a=[string]$r.ApplicationName; $isApp=$a -and ([Environment]::ExpandEnvironmentVariables($a) -ieq $env:ENCORECAST_FW_EXE); $isPort=(-not $a) -and $r.Protocol -eq 6 -and ((([string]$r.LocalPorts) -split ',') -contains $env:ENCORECAST_FW_PORT); if($isApp -or $isPort){ $act=if($r.Action -eq 1){'allow'}else{'block'}; "$act|$($r.RemoteAddresses)" } } }"#;
 
 fn firewall(exe: &str, port: u16, speaker: &str) -> Value {
     let out = Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", FIREWALL])
-        .env("TINGBO_FW_EXE", exe)
-        .env("TINGBO_FW_PORT", port.to_string())
+        .env("ENCORECAST_FW_EXE", exe)
+        .env("ENCORECAST_FW_PORT", port.to_string())
         .creation_flags(engine::NO_WINDOW)
         .output();
     let Ok(o) = out
         .as_ref()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
     else {
-        return check("firewall", "unknown", "無法讀取防火牆規則", None);
+        return check(
+            "firewall",
+            "unknown",
+            t!("Could not read the firewall rules"),
+            None,
+        );
     };
     judge(&o, port, speaker, out.is_ok_and(|o| o.status.success()))
 }
@@ -60,28 +67,47 @@ fn covers(range: &str, ip: &str) -> bool {
 
 fn judge(rules: &str, port: u16, speaker: &str, read_ok: bool) -> Value {
     if !read_ok {
-        return check("firewall", "unknown", "無法讀取防火牆規則", None);
+        return check(
+            "firewall",
+            "unknown",
+            t!("Could not read the firewall rules"),
+            None,
+        );
     }
     let applies = |l: &str, act: &str| {
         l.split_once('|')
             .is_some_and(|(a, r)| a == act && r.split(',').any(|x| covers(x.trim(), speaker)))
     };
-    let fix =
-        format!("在 Windows 防火牆允許 swyh-rs-cli.exe 的輸入 TCP {port}，遠端位址只填 {speaker}");
+    let fix = t!(
+        "In Windows Firewall, allow inbound TCP {port} for swyh-rs-cli.exe, with {speaker} as the only remote address",
+        port = port,
+        speaker = speaker
+    );
     if rules.lines().any(|l| applies(l, "block")) {
         check(
             "firewall",
             "fail",
-            "有封鎖規則擋住音響連進來（封鎖優先於允許）",
-            Some(format!("先刪除 swyh-rs-cli.exe 的封鎖規則，再{fix}")),
+            t!(
+                "A firewall rule blocks the speaker from connecting; block rules win over allow rules"
+            ),
+            Some(t!(
+                "Delete the rule that blocks swyh-rs-cli.exe. Then allow inbound TCP {port} for it, with {speaker} as the only remote address",
+                port = port,
+                speaker = speaker
+            )),
         )
     } else if rules.lines().any(|l| applies(l, "allow")) {
-        check("firewall", "ok", "音響可以連進來", None)
+        check(
+            "firewall",
+            "ok",
+            t!("The speaker can connect to this computer"),
+            None,
+        )
     } else {
         check(
             "firewall",
             "warn",
-            "沒有找到允許音響連進來的規則",
+            t!("No firewall rule allows the speaker to connect"),
             Some(fix),
         )
     }
@@ -111,18 +137,28 @@ pub fn run(want: Option<&str>, port: u16) -> Result<Value> {
         Err(e) => out.push(bad("engine", e)),
     }
     match engine::port_owner(port) {
-        None => out.push(check("port", "ok", format!("連接埠 {port} 可以使用"), None)),
+        None => out.push(check(
+            "port",
+            "ok",
+            t!("Port {port} is free", port = port),
+            None,
+        )),
         Some(_) if running => out.push(check(
             "port",
             "ok",
-            format!("連接埠 {port} 由 Tingbo 使用中"),
+            t!("EncoreCast is using port {port}", port = port),
             None,
         )),
         Some((pid, n)) => out.push(check(
             "port",
             "fail",
-            format!("連接埠 {port} 正被 {n}（PID {pid}）使用"),
-            Some("先關閉那個程式".into()),
+            t!(
+                "Port {port} is in use by {name} (PID {pid})",
+                port = port,
+                name = n,
+                pid = pid
+            ),
+            Some(t!("Close that program")),
         )),
     }
     match audio::pick(cfg.default_source.as_deref()) {
@@ -132,28 +168,36 @@ pub fn run(want: Option<&str>, port: u16) -> Result<Value> {
             let ep = Endpoint::open(&s.id)?;
             let (v, mute) = ep.volume()?;
             let (level, fix) = match (mute, v) {
-                (true, _) => ("fail", Some("取消這個輸出的靜音")),
+                (true, _) => ("fail", Some(t!("Unmute this output"))),
                 (_, 0..=99) if s.default => (
                     "warn",
-                    Some(
-                        "這是 Windows 預設輸出，不會自動調高，以免突然很大聲。建議用 --source 改選一個沒接喇叭的輸出",
-                    ),
+                    Some(t!(
+                        "This is the Windows default output, so it is not turned up automatically, to avoid a sudden loud sound. Better: use --source to pick an output with nothing plugged in"
+                    )),
                 ),
                 (_, 0..=99) if !running => (
                     "info",
-                    Some("不用處理，`tingbo start` 會在轉送期間調到 100%"),
+                    Some(t!(
+                        "Nothing to do; `encorecast start` holds it at 100% while streaming"
+                    )),
                 ),
                 (_, 0..=99) => (
                     "warn",
-                    Some("把這個 Windows 輸出調到 100%，大小聲改在音響上調"),
+                    Some(t!(
+                        "Set this Windows output to 100% and adjust the loudness on the speaker instead"
+                    )),
                 ),
                 _ => ("ok", None),
             };
             out.push(check(
                 "windows_volume",
                 level,
-                format!("{v}%{}", if mute { "，已靜音" } else { "" }),
-                fix.map(Into::into),
+                if mute {
+                    t!("{n}%, muted", n = v)
+                } else {
+                    format!("{v}%")
+                },
+                fix,
             ));
             let peak = (0..10)
                 .map(|_| {
@@ -165,17 +209,17 @@ pub fn run(want: Option<&str>, port: u16) -> Result<Value> {
                 check(
                     "signal",
                     "ok",
-                    format!("有聲音，峰值 {:.0}%", peak * 100.0),
+                    t!("There is sound, peak {n}%", n = (peak * 100.0).round()),
                     None,
                 )
             } else {
                 check(
                     "signal",
                     "warn",
-                    "這個輸出目前沒有聲音",
-                    Some(format!(
-                        "開始播放音樂，並確認播放程式的輸出選「{}」",
-                        s.name
+                    t!("This output is silent right now"),
+                    Some(t!(
+                        "Play some music, and make sure the player's output is set to “{name}”",
+                        name = s.name
                     )),
                 )
             });
@@ -187,7 +231,12 @@ pub fn run(want: Option<&str>, port: u16) -> Result<Value> {
             out.push(check(
                 "device",
                 "ok",
-                format!("{}（{}，{}）", r.name, r.model, r.host()),
+                t!(
+                    "{name} ({model}, {ip})",
+                    name = r.name,
+                    model = r.model,
+                    ip = r.host()
+                ),
                 None,
             ));
             match r.sink() {
@@ -204,11 +253,11 @@ pub fn run(want: Option<&str>, port: u16) -> Result<Value> {
                         check(
                             "formats",
                             "warn",
-                            "音響沒有列出我們支援的格式",
-                            Some("`tingbo start` 仍會逐一嘗試".into()),
+                            t!("The speaker does not list any format we support"),
+                            Some(t!("`encorecast start` will still try each one")),
                         )
                     } else {
-                        check("formats", "ok", l.join("、"), None)
+                        check("formats", "ok", l.join(&t!(", ")), None)
                     });
                 }
                 Err(e) => out.push(check("formats", "unknown", e.message, None)),
@@ -217,8 +266,8 @@ pub fn run(want: Option<&str>, port: u16) -> Result<Value> {
                 Ok(0) => out.push(check(
                     "speaker_volume",
                     "fail",
-                    "音響音量是 0",
-                    Some("執行 `tingbo volume 20`".into()),
+                    t!("The speaker volume is 0"),
+                    Some(t!("Run `encorecast volume 20`")),
                 )),
                 Ok(v) => out.push(check("speaker_volume", "ok", v.to_string(), None)),
                 Err(e) => out.push(check("speaker_volume", "unknown", e.message, None)),
@@ -229,7 +278,7 @@ pub fn run(want: Option<&str>, port: u16) -> Result<Value> {
                 check(
                     "playback",
                     "info",
-                    format!("音響目前沒有在播放（{state}）"),
+                    t!("The speaker is not playing ({state})", state = state),
                     None,
                 )
             } else {
@@ -239,15 +288,17 @@ pub fn run(want: Option<&str>, port: u16) -> Result<Value> {
                     r.position().ok().and_then(|p| p.time),
                 ) {
                     (Some(a), Some(b)) if a != b => {
-                        check("playback", "ok", "播放時間有在前進", None)
+                        check("playback", "ok", t!("The playback time is moving"), None)
                     }
                     (Some(_), Some(_)) => check(
                         "playback",
                         "fail",
-                        "音響說正在播放，但時間卡住",
-                        Some("執行 `tingbo stop`，再執行 `tingbo start` 重新嘗試各種格式".into()),
+                        t!("The speaker says it is playing, but the time is stuck"),
+                        Some(
+                            t!("Run `encorecast stop`, then `encorecast start` to try each format again"),
+                        ),
                     ),
-                    _ => check("playback", "unknown", "音響不回報播放時間", None),
+                    _ => check("playback", "unknown", t!("The speaker does not report the playback time"), None),
                 }
             });
         }

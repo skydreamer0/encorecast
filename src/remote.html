@@ -1,58 +1,92 @@
 <!doctype html>
-<html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>聽播</title>
-<style>/*DIAL_CSS*/
-*{box-sizing:border-box}body{margin:0;background:var(--back);color:var(--text);font:17px/1.55 system-ui}
-main{max-width:420px;margin:auto;padding:max(36px,env(safe-area-inset-top)) 24px 40px;text-align:center}
-button{font:inherit;color:inherit}#s{min-height:3.1em;font-size:20px;font-weight:600;margin:0}
-.dial{width:min(76vw,300px);margin:6px auto 0}
-.l{display:flex;align-items:center;justify-content:center;gap:24px;margin:18px 0 34px}
-output{width:110px;font-size:56px;font-weight:300;line-height:1.1;font-variant-numeric:tabular-nums}
-.l button{width:52px;height:52px;border:1px solid var(--line);border-radius:50%;background:none;font-size:26px;line-height:1}
-button:disabled{opacity:.45}
-.sc{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 26px}.sc button{min-height:46px;padding:0;border:1px solid var(--line);border-radius:23px;background:none}
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>EncoreCast</title>
+<link rel="icon" href="icon"><link rel="apple-touch-icon" href="icon">
+<style>/*SHARED_CSS*/
+*{box-sizing:border-box}body{margin:0;background:var(--back);color:var(--text);font:17px/1.5 system-ui}
+button{font:inherit;color:inherit}p,h1{margin:0}
+main{max-width:420px;margin:auto;padding:max(20px,env(safe-area-inset-top)) 20px 40px}
+.cover{width:min(100%,46vh);aspect-ratio:1;margin:auto}
+.song{margin-top:16px;min-height:58px}h1{font-size:22px;line-height:30px;font-weight:600}
+h1,.song p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.song p,small{color:var(--muted)}
+.keys{gap:28px;margin-top:8px}.keys .icon{width:52px;height:52px}.main{width:64px;height:64px}.main svg{width:30px;height:30px}
+.vol{display:flex;align-items:center;gap:8px;margin-top:14px}.vol .icon{width:44px;height:44px;font-size:26px;line-height:1}
+.vol input{height:44px;touch-action:none}.vol output{width:36px;text-align:right;font-size:20px;font-variant-numeric:tabular-nums}
+.where{display:flex;align-items:center;gap:10px;min-height:56px;margin-top:6px}.where>svg{color:var(--muted)}.where.live>svg{color:var(--accent)}
+.where b,.where small{display:block;font-weight:400}.where small{font-size:14px;line-height:20px}
+.plain{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px}
+button:disabled{opacity:.4;cursor:default}
+.sc{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 24px}.sc button{min-height:46px;border:1px solid var(--line);border-radius:12px}
 details+details{margin-top:10px}ol{margin:0;padding-left:20px;color:var(--muted);font-size:15px}textarea{width:100%;font:13px system-ui}
-details{border-radius:16px;background:var(--raise);text-align:left}.go2{display:grid;place-items:center;min-height:52px;border-radius:12px;background:var(--accent);color:var(--back);font-weight:600;text-decoration:none}
+details{border-radius:12px;background:var(--raise)}.go2{display:grid;place-items:center;min-height:52px;border-radius:12px;background:var(--accent);color:var(--back);font-weight:600;text-decoration:none}
 .go2.alt{background:none;border:1px solid var(--line);color:inherit}summary{padding:15px 18px;font-weight:600;cursor:pointer}
-details div{display:grid;gap:10px;padding:0 18px 18px}p{margin:0;color:var(--muted);font-size:15px}
-details button{min-height:48px;border:1px solid var(--line);border-radius:12px;background:none}
-</style></head><body><main>
-<p id="s" role="status" style="color:inherit">正在讀取</p>
-<div id="dial" class="dial" role="slider" tabindex="0" aria-label="音響音量" aria-valuemin="0" aria-valuemax="100">
-<button id="t" class="play" aria-label="播放"><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.2v15.6c0 .8.9 1.3 1.6.8l11.6-7.8c.6-.4.6-1.2 0-1.6L8.6 3.4C7.9 2.9 7 3.4 7 4.2z"/></svg><svg class="halt" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1.5" fill="currentColor"/></svg></button></div>
-<div class="l"><button id="d" aria-label="小聲一點">−</button><output id="v">–</output><button id="u" aria-label="大聲一點">+</button></div>
-<div class="sc" id="sc" role="group" aria-label="場景"></div>
-<details><summary>一到家就播音樂</summary><div>
-<ol><li>按這裡複製網址：</li></ol><button id="copy">複製「回家」網址</button>
-<ol start="2"><li>打開「捷徑」App，點「自動化」，再按「＋」</li><li>選「Wi-Fi」，挑家裡的網路，勾「立即執行」</li><li>加入動作「取得 URL 內容」，貼上網址，完成</li><li>先手動執行一次，跳出區域網路詢問時按「允許」</li></ol>
-<p>正在聽音樂時不會打斷。晚上 11 點到早上 7 點，或三小時內觸發過，都不會自動播；在家斷線超過三小時再連上，仍可能播放。</p><p>電腦要開著。有網址的人都能控制音響，不要傳給別人。</p></div></details>
-<details><summary>用 Siri 控制</summary><div>
-<p>1. 下載後，點網址列旁的下載圖示，打開「控制音響」，再按加入。</p>
-<a class="go2" href="shortcut">下載捷徑</a>
-<p>2. 加入後回到這裡：</p>
-<a class="go2 alt" id="link">連接這台電腦</a>
-<p>之後說「嘿 Siri，控制音響」，再說「播放」、「停止」、「大聲一點」或「音量二十」。</p></div></details>
-</main><script>/*DIAL_JS*/
-const $=i=>document.getElementById(i);let on=false,busy=false,timer=0,sending=0;
-const ask=async p=>{const r=await fetch(p,{method:"POST"});return r.text()};
-const dial=createDial($("dial"),v=>{$("v").textContent=v;clearTimeout(timer);sending++;const mine=sending;
- timer=setTimeout(async()=>{try{await ask("volume/"+v)}catch{$("s").textContent="連不到電腦"}if(mine===sending)sending=0},150)});
-async function load(){if(document.hidden||busy)return;try{const x=JSON.parse(await ask("state"));if(busy)return;
- on=x.running;$("s").textContent=x.text;$("dial").classList.toggle("on",on);
- $("dial").classList.toggle("playing",x.phase==="playing");$("dial").classList.toggle("busy",x.phase==="starting"||x.phase==="reconnecting");
- $("t").setAttribute("aria-label",on?"停止":"播放");
-
- if(!$("sc").childElementCount)$("sc").replaceChildren(...x.scenes.map(s=>{const b=document.createElement("button");b.textContent=s.name;b.onclick=()=>act("scene/"+s.id);return b}));
- if(!dial.turning&&!sending){dial.set(x.volume);$("v").textContent=x.volume??"–";$("u").disabled=$("d").disabled=x.volume===null}
- }catch{$("s").textContent="連不到電腦";dial.set(null)}}
-const act=async p=>{busy=true;$("t").disabled=true;$("dial").classList.add("busy");
- try{$("s").textContent=await ask(p)}catch{$("s").textContent="連不到電腦"}
- $("t").disabled=false;busy=false;setTimeout(load,1200)};
-$("t").onclick=()=>act(on?"stop":"play");
+details div{display:grid;gap:10px;padding:0 18px 18px}details p{color:var(--muted);font-size:15px}
+details button{min-height:48px;border:1px solid var(--line);border-radius:12px}
+</style></head><body>
+<!--ICONS-->
+<main>
+<div class="cover"><img id="cover" alt="" hidden></div>
+<div class="song"><h1 id="title">EncoreCast</h1><p id="artist"></p></div>
+<div class="keys">
+<button id="prev" class="icon" aria-label="Previous song" disabled><svg aria-hidden="true"><use href="#i-prev"/></svg></button>
+<button id="toggle" class="main" aria-label="Play" disabled><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+<button id="next" class="icon" aria-label="Next song" disabled><svg aria-hidden="true"><use href="#i-next"/></svg></button></div>
+<div class="vol"><button id="d" class="icon" aria-label="Quieter" disabled>−</button>
+<input id="volume" type="range" min="0" max="100" step="1" aria-label="Speaker volume" disabled>
+<button id="u" class="icon" aria-label="Louder" disabled>+</button><output id="v">–</output></div>
+<div class="where" id="where"><svg aria-hidden="true"><use href="#i-speaker"/></svg><span><b id="name" hidden></b><small id="s" role="status">Loading</small></span></div>
+<div class="sc" id="sc" role="group" aria-label="Scenes"></div>
+<button id="stop" class="plain" hidden style="margin-bottom:24px">Stop sending to the speaker</button>
+<details><summary>Play music when I get home</summary><div>
+<ol><li>Copy the address here:</li></ol><button id="copy">Copy the “Home” address</button>
+<ol start="2"><li>Open the Shortcuts app, tap Automation, then +</li><li>Choose Wi-Fi, pick your home network, and select Run Immediately</li><li>Add the action Get Contents of URL, paste the address, and finish</li><li>Run it once by hand, and tap Allow when asked about the local network</li></ol>
+<p>It never interrupts music. It does not play between 11 pm and 7 am, or within three hours of the last trigger. If your phone reconnects at home after more than three hours, it may still play.</p><p>The computer must be on. Anyone with the address can control the speaker, so do not share it.</p></div></details>
+<details id="siri" hidden><summary>Control with Siri</summary><div>
+<p id="siri-add"></p>
+<a class="go2" href="shortcut">Download the shortcut</a>
+<p>2. After adding it, come back here:</p>
+<a class="go2 alt" id="link">Connect this computer</a>
+<p id="siri-say"></p></div></details>
+</main><script>/*VOLUME_JS*/
+/*I18N_JS*/
+translatePage("/*LANG*/",/*TEXTS*/{});const SIRI="/*SIRI*/";
+const $=i=>document.getElementById(i);
+let state={},acting=false,loading=false,sending=false,edits=0,timer=0,cover=null,again=0;
+const ask=async p=>{const r=await fetch(p,{method:"POST"});return{ok:r.ok,text:await r.text()}};
+const say=t=>$("s").textContent=t,lost=()=>say(tr("Cannot reach the computer"));
+const slider=volume($("volume"),$("v"),v=>{sending=true;edits++;clearTimeout(timer);
+ timer=setTimeout(async()=>{const mine=edits;try{const r=await ask("volume/"+v);if(!r.ok)say(r.text)}catch{lost()}if(mine===edits)sending=false},150)});
+function paint(){const m=state.music||{},on=state.running&&m.playing,connecting=["starting","reconnecting"].includes(state.phase);
+ $("title").textContent=m.title||tr("No music yet");$("artist").textContent=m.title?m.artist||"":tr("Press play to open Spotify");
+ $("toggle").querySelector("use").setAttribute("href",on?"#i-pause":"#i-play");$("toggle").setAttribute("aria-label",on?tr("Pause"):tr("Play"));
+ $("toggle").setAttribute("aria-busy",acting||connecting);$("toggle").disabled=acting||connecting;
+ $("prev").disabled=acting||!m.can_previous;$("next").disabled=acting||!m.can_next;
+ $("name").hidden=!state.device;$("name").textContent=state.device||"";$("where").classList.toggle("live",state.phase==="playing");
+ $("stop").hidden=!state.running;
+ $("sc").querySelectorAll("button").forEach(b=>b.disabled=acting)}
+// Spotify 會先換歌名、晚一點才換封面，所以多讀一次。
+async function loadCover(){const m=state.music||{},key=m.title?[m.title,m.artist,m.album].join("\n"):"";
+ if(key!==cover){cover=key;again=2}if(!again)return;again--;
+ if(!key){again=0;$("cover").hidden=true;return}
+ const r=await ask("cover");if(key!==cover)return;const src=r.ok&&r.text.startsWith("data:image/")?r.text:"";
+ if(src&&$("cover").src!==src)$("cover").src=src;$("cover").hidden=!src}
+async function load(){if(document.hidden||acting||loading)return;loading=true;const was=edits;
+ try{const r=await ask("state");if(!r.ok)throw 0;if(acting)return;state=JSON.parse(r.text);say(state.text);
+  if(!$("sc").childElementCount)$("sc").replaceChildren(...state.scenes.map(s=>{const b=document.createElement("button");b.textContent=s.name;b.onclick=()=>act("scene/"+s.id);return b}));
+  paint();
+  // 讀的途中動過滑桿，這次的音量就過時了。
+  if(!slider.held&&!sending&&was===edits){slider.show(state.volume);$("u").disabled=$("d").disabled=state.volume===null}
+  await loadCover()
+ }catch{lost()}finally{loading=false}}
+const act=async p=>{acting=true;paint();let t;try{t=(await ask(p)).text}catch{}acting=false;paint();if(t===undefined)lost();else say(t);setTimeout(load,p.startsWith("music/")?300:1200)};
+$("toggle").onclick=()=>act(!state.running?"listen":state.music?.playing?"music/pause":"music/play");
+$("prev").onclick=()=>act("music/previous");$("next").onclick=()=>act("music/next");$("stop").onclick=()=>act("stop");
+$("u").onclick=()=>slider.step(1);$("d").onclick=()=>slider.step(-1);
 $("copy").onclick=()=>{const b=$("copy"),t=b.textContent,i=document.createElement("textarea");i.value=new URL("auto/home",location.href).href;i.readOnly=true;
- b.after(i);i.select();i.setSelectionRange(0,999);if(document.execCommand("copy")){i.remove();b.textContent="已複製";setTimeout(()=>b.textContent=t,1500)}};
-$("u").onclick=()=>dial.step(1);$("d").onclick=()=>dial.step(-1);
+ b.after(i);i.select();i.setSelectionRange(0,999);if(document.execCommand("copy")){i.remove();b.textContent=tr("Copied");setTimeout(()=>b.textContent=t,1500)}};
 // import-shortcut 只收 iCloud 連結，區網網址會被 iPhone 拒絕，所以用下載。
-$("link").href="shortcuts://run-shortcut?name="+encodeURIComponent("控制音響")+"&input=text&text="+encodeURIComponent(new URL("./",location.href).href);
-document.addEventListener("visibilitychange",load);load();setInterval(load,4000);
+$("link").href="shortcuts://run-shortcut?name="+encodeURIComponent(SIRI)+"&input=text&text="+encodeURIComponent(new URL("./",location.href).href);
+if(SIRI){$("siri").hidden=false;$("siri-add").textContent=tr("1. After downloading, tap the download icon next to the address bar, open “{name}”, then add it.",{name:SIRI});
+ $("siri-say").textContent=tr("Then say “Hey Siri, {name}”, followed by “Play”, “Stop”, “Louder” or “Volume twenty”.",{name:SIRI})}
+document.addEventListener("visibilitychange",load);load();setInterval(load,2000);
 </script></body></html>

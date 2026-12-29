@@ -4,13 +4,13 @@
 
 **Offrez un rappel à votre ancienne enceinte réseau.** EncoreCast envoie le son de votre PC Windows vers une enceinte DLNA, en Wi-Fi.
 
-> En développement (0.3.0), testé sur un seul modèle d'enceinte pour l'instant. Le panneau, les messages en ligne de commande et les guides liés n'existent actuellement qu'en chinois traditionnel. Les commandes portent encore l'ancien nom du projet, `tingbo`.
+> En développement (0.3.0), testé sur un seul modèle d'enceinte pour l'instant. Le panneau et les messages en ligne de commande existent en anglais et en chinois traditionnel ; les guides liés, pour l'instant, uniquement en chinois traditionnel.
 
 ## Pourquoi l'utiliser
 
 - **Enceinte introuvable ?** Ajoutez-la par son adresse IP.
 - **Connectée, mais muette ?** EncoreCast essaie plusieurs formats et n'annonce un succès que si le temps de lecture de l'enceinte avance vraiment.
-- **Vous ne savez pas d'où vient le problème ?** `tingbo doctor` vérifie chaque étape et propose une solution, sans modifier vos réglages.
+- **Vous ne savez pas d'où vient le problème ?** `encorecast doctor` vérifie chaque étape et propose une solution, sans modifier vos réglages.
 - **Connexion perdue ?** Elle est rétablie automatiquement. Si vous lancez une autre source sur l'enceinte, EncoreCast lui laisse la place.
 
 ## Ce qu'il vous faut
@@ -30,10 +30,10 @@ git clone https://github.com/skydreamer0/encorecast.git
 cd encorecast
 cargo build --release
 cargo build --release --manifest-path app/src-tauri/Cargo.toml
-Copy-Item app\src-tauri\target\release\Tingbo-Tray.exe target\release\
+Copy-Item app\src-tauri\target\release\EncoreCast-Tray.exe target\release\
 ```
 
-Gardez `Tingbo-Tray.exe` et `tingbo.exe` dans le même dossier. Ouvrez `Tingbo-Tray.exe` pour afficher le panneau de la barre des tâches, ou utilisez les commandes ci-dessous.
+Gardez `EncoreCast-Tray.exe` et `encorecast.exe` dans le même dossier. Ouvrez `EncoreCast-Tray.exe` pour afficher le panneau de la barre des tâches, ou utilisez les commandes ci-dessous.
 
 ## Utilisation
 
@@ -41,12 +41,12 @@ Remplacez l'adresse et le nom de sortie par les vôtres :
 
 ```powershell
 cd target\release
-.\tingbo devices
-.\tingbo add 192.0.2.10
-.\tingbo sources
-.\tingbo start --source "Realtek Digital Output" --volume 15
-.\tingbo doctor
-.\tingbo stop
+.\encorecast devices
+.\encorecast add 192.0.2.10
+.\encorecast sources
+.\encorecast start --source "Realtek Digital Output" --volume 15
+.\encorecast doctor
+.\encorecast stop
 ```
 
 - Si `devices` trouve votre enceinte, vous pouvez ignorer `add`.
@@ -56,19 +56,20 @@ cd target\release
 ## Autres fonctions
 
 - **Panneau de la barre des tâches :** pochette, commandes Spotify, volume, minuterie de veille et raccourcis. [Guide du panneau](../../docs/panel.md)
-- **iPhone et Siri :** pilotage depuis une page web ou un raccourci. Désactivé par défaut. [Guide Siri](../../docs/siri.md)
-- **Scènes :** retour à la maison, matin, coucher et départ, avec programmation quotidienne. [Guide des scènes](../../docs/scenes.md)
+- **iPhone et Siri :** pilotage depuis une page web ou un raccourci. Désactivé par défaut. [Guide Siri](../../docs/siri.md) Le raccourci Siri prêt à l’emploi n’existe pour l’instant qu’en chinois traditionnel. La page pour téléphone vient d'être repensée et n'a pas encore été vérifiée sur un vrai iPhone.
+- **Scènes :** retour à la maison, matin, coucher et départ. Elles se programment selon les jours de la semaine, et le volume peut monter progressivement pour vous réveiller. [Guide des scènes](../../docs/scenes.md)
+- **Connexion automatique :** se connecte quand Spotify démarre et se déconnecte après 10 minutes de silence. Désactivée par défaut. Cette fonction est récente et la déconnexion automatique n'a pas encore été confirmée sur une vraie enceinte.
 - **Deux sorties à la fois :** utilisez un écran ou un casque en même temps que l'enceinte. L'alignement automatique est expérimental.
 
 ## Pour les agents IA
 
-Ajoutez `--json` à une commande pour obtenir un seul objet JSON, et lancez `tingbo schema` pour voir toutes les commandes et tous les codes d'erreur. EncoreCast est aussi un serveur MCP via stdio :
+Ajoutez `--json` à une commande pour obtenir un seul objet JSON, et lancez `encorecast schema` pour voir toutes les commandes et tous les codes d'erreur. EncoreCast est aussi un serveur MCP via stdio :
 
 ```json
 {
   "mcpServers": {
     "encorecast": {
-      "command": "C:\\path\\to\\tingbo.exe",
+      "command": "C:\\path\\to\\encorecast.exe",
       "args": ["mcp"]
     }
   }
@@ -88,8 +89,8 @@ Vous avez une autre enceinte ? Ouvrez une issue en indiquant le modèle et le r�
 
 ## Bon à savoir
 
-- Le PC doit être allumé et ne pas être en veille.
-- Un tampon plus grand réduit généralement les coupures : `tingbo buffer 5`. Le démarrage et la pause sont alors plus lents.
+- Le PC doit être allumé et ne pas être en veille. Tant que du son est diffusé sur l'enceinte, EncoreCast empêche la mise en veille du PC pour inactivité ; pour désactiver : `encorecast awake off`.
+- Un tampon plus grand réduit généralement les coupures : `encorecast buffer 5`. Le démarrage et la pause sont alors plus lents.
 - Le contrôle par téléphone utilise HTTP sans chiffrement, et son adresse équivaut à un mot de passe. Utilisez-le uniquement sur un réseau domestique de confiance et n'exposez jamais son port sur Internet.
 
 ## Licence

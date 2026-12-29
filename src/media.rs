@@ -68,15 +68,15 @@ pub fn pause() {
 
 #[derive(clap::Subcommand, Clone, Copy)]
 pub enum Action {
-    /// 正在播的歌
+    /// Show the current song
     Status {
-        /// 一併回傳封面圖片（data: 網址，約 200 KB）
+        /// Include the cover image as a data: URL, about 200 KB
         #[arg(long)]
         cover: bool,
     },
     Play,
     Pause,
-    /// 播放與暫停互換
+    /// Switch between play and pause
     Toggle,
     Next,
     Previous,
@@ -95,6 +95,13 @@ fn track(s: &Session) -> windows::core::Result<Track> {
         artist: p.Artist()?.to_string(),
         album: p.AlbumTitle()?.to_string(),
     })
+}
+
+pub fn is_playing() -> bool {
+    if crate::audio::fake() {
+        return !crate::store::path("fake.paused").exists();
+    }
+    spotify().is_some_and(|s| playing(&s))
 }
 
 /// 用來分辨換歌了沒。讀不到時回傳 None，不當成換歌。
@@ -146,7 +153,7 @@ fn base64(b: &[u8]) -> String {
 
 fn status(with_cover: bool) -> Value {
     if crate::audio::fake() {
-        return json!({"open": true, "playing": true, "title": track_key(), "artist": "Fake Artist",
+        return json!({"open": true, "playing": is_playing(), "title": track_key(), "artist": "Fake Artist",
             "album": "", "can_next": true, "can_previous": true});
     }
     let Some(s) = spotify() else {
@@ -185,7 +192,11 @@ pub fn run(a: Action) -> Result<Value> {
         if matches!(a, Action::Play | Action::Toggle) && play() {
             return Ok(status(false));
         }
-        return Err(err("usage", "Spotify 沒有開", "打開 Spotify 播一首歌"));
+        return Err(err(
+            "usage",
+            t!("Spotify is not open"),
+            t!("Open Spotify and play a song"),
+        ));
     };
     let was = playing(&s);
     let before = track_key();
@@ -203,8 +214,8 @@ pub fn run(a: Action) -> Result<Value> {
     if !done {
         return Err(err(
             "usage",
-            "Spotify 沒有接受這個動作",
-            "到 Spotify 直接操作一次",
+            t!("Spotify did not accept this action"),
+            t!("Do it once in Spotify itself"),
         ));
     }
     // Spotify 稍後才會更新狀態，等它變了再回報。

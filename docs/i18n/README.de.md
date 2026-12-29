@@ -4,13 +4,13 @@
 
 **Eine Zugabe für deinen alten Netzwerklautsprecher.** EncoreCast überträgt den Ton deines Windows-PCs per WLAN an einen DLNA-Lautsprecher.
 
-> In Entwicklung (0.3.0) und bisher nur mit einem Lautsprechermodell getestet. Bedienfeld, Meldungen der Befehlszeile und verlinkte Anleitungen gibt es derzeit nur auf traditionellem Chinesisch. Die Befehle heißen noch `tingbo`, wie das Projekt früher.
+> In Entwicklung (0.3.0) und bisher nur mit einem Lautsprechermodell getestet. Bedienfeld und Meldungen der Befehlszeile gibt es auf Englisch und traditionellem Chinesisch, die verlinkten Anleitungen derzeit nur auf traditionellem Chinesisch.
 
 ## Was es kann
 
 - **Lautsprecher wird nicht gefunden?** Füge ihn über seine IP-Adresse hinzu.
 - **Verbunden, aber stumm?** EncoreCast probiert mehrere Formate durch und meldet erst dann Erfolg, wenn die Wiedergabezeit des Lautsprechers wirklich läuft.
-- **Keine Ahnung, woran es liegt?** `tingbo doctor` prüft jeden Schritt und schlägt eine Lösung vor. Deine Einstellungen bleiben unverändert.
+- **Keine Ahnung, woran es liegt?** `encorecast doctor` prüft jeden Schritt und schlägt eine Lösung vor. Deine Einstellungen bleiben unverändert.
 - **Verbindung abgebrochen?** Sie wird automatisch wiederhergestellt. Spielst du am Lautsprecher etwas anderes ab, macht EncoreCast Platz.
 
 ## Voraussetzungen
@@ -30,10 +30,10 @@ git clone https://github.com/skydreamer0/encorecast.git
 cd encorecast
 cargo build --release
 cargo build --release --manifest-path app/src-tauri/Cargo.toml
-Copy-Item app\src-tauri\target\release\Tingbo-Tray.exe target\release\
+Copy-Item app\src-tauri\target\release\EncoreCast-Tray.exe target\release\
 ```
 
-`Tingbo-Tray.exe` und `tingbo.exe` müssen im selben Ordner liegen. Öffne `Tingbo-Tray.exe` für das Bedienfeld in der Taskleiste oder nutze die Befehlszeile:
+`EncoreCast-Tray.exe` und `encorecast.exe` müssen im selben Ordner liegen. Öffne `EncoreCast-Tray.exe` für das Bedienfeld in der Taskleiste oder nutze die Befehlszeile:
 
 ## Verwendung
 
@@ -41,12 +41,12 @@ Ersetze Adresse und Ausgabename durch deine eigenen:
 
 ```powershell
 cd target\release
-.\tingbo devices
-.\tingbo add 192.0.2.10
-.\tingbo sources
-.\tingbo start --source "Realtek Digital Output" --volume 15
-.\tingbo doctor
-.\tingbo stop
+.\encorecast devices
+.\encorecast add 192.0.2.10
+.\encorecast sources
+.\encorecast start --source "Realtek Digital Output" --volume 15
+.\encorecast doctor
+.\encorecast stop
 ```
 
 - Findet `devices` deinen Lautsprecher, kannst du `add` überspringen.
@@ -56,19 +56,20 @@ cd target\release
 ## Weitere Funktionen
 
 - **Bedienfeld in der Taskleiste:** Cover, Spotify-Steuerung, Lautstärke, Einschlaftimer und Tastenkürzel. [Anleitung zum Bedienfeld](../../docs/panel.md)
-- **iPhone und Siri:** Steuerung per Webseite oder Kurzbefehl. Standardmäßig aus. [Anleitung für Siri](../../docs/siri.md)
-- **Szenen:** Heimkommen, Morgen, Schlafenszeit und Weggehen, auch täglich nach Zeitplan. [Anleitung zu Szenen](../../docs/scenes.md)
+- **iPhone und Siri:** Steuerung per Webseite oder Kurzbefehl. Standardmäßig aus. [Anleitung für Siri](../../docs/siri.md) Den fertigen Siri-Kurzbefehl gibt es derzeit nur auf traditionellem Chinesisch. Die Handyseite wurde kürzlich neu gestaltet und noch nicht auf einem echten iPhone geprüft.
+- **Szenen:** Heimkommen, Morgen, Schlafenszeit und Weggehen. Sie lassen sich nach Wochentagen planen, und zum Wecken kann die Lautstärke langsam ansteigen. [Anleitung zu Szenen](../../docs/scenes.md)
+- **Automatisch verbinden:** Verbindet, sobald Spotify spielt, und trennt nach 10 Minuten Stille. Standardmäßig aus. Die Funktion ist neu; das automatische Trennen wurde noch nicht an einem echten Lautsprecher bestätigt.
 - **Zwei Ausgaben gleichzeitig:** Monitor oder Kopfhörer zusammen mit dem Lautsprecher nutzen. Der automatische Abgleich ist experimentell.
 
 ## Für KI-Agenten
 
-Mit `--json` gibt jeder Befehl genau ein JSON-Objekt aus. `tingbo schema` zeigt alle Befehle und Fehlercodes. EncoreCast ist außerdem ein MCP-Server über stdio:
+Mit `--json` gibt jeder Befehl genau ein JSON-Objekt aus. `encorecast schema` zeigt alle Befehle und Fehlercodes. EncoreCast ist außerdem ein MCP-Server über stdio:
 
 ```json
 {
   "mcpServers": {
     "encorecast": {
-      "command": "C:\\path\\to\\tingbo.exe",
+      "command": "C:\\path\\to\\encorecast.exe",
       "args": ["mcp"]
     }
   }
@@ -88,8 +89,8 @@ Du hast einen anderen Lautsprecher? Melde Modell und Ergebnis bitte in einem Iss
 
 ## Gut zu wissen
 
-- Der PC muss eingeschaltet und wach sein.
-- Ein größerer Puffer verringert Aussetzer meistens: `tingbo buffer 5`. Start und Pause dauern dann länger.
+- Der PC muss eingeschaltet und wach sein. Solange Ton auf dem Lautsprecher läuft, verhindert EncoreCast den Ruhezustand bei Inaktivität; abschalten mit `encorecast awake off`.
+- Ein größerer Puffer verringert Aussetzer meistens: `encorecast buffer 5`. Start und Pause dauern dann länger.
 - Die Handysteuerung nutzt unverschlüsseltes HTTP, und ihre Adresse ist so vertraulich wie ein Passwort. Verwende sie nur in einem Heimnetz, dem du vertraust, und gib den Port nie im Internet frei.
 
 ## Lizenz

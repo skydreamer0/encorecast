@@ -9,13 +9,32 @@
 | 睡前 | 音量 8，30 分鐘後停 |
 | 出門 | 停止轉送並暫停 Spotify |
 
-面板或手機頁按一下就執行。音量、播多久、每天幾點自動執行，在面板的「場景設定」修改。
+面板或手機頁按一下就執行。音量、播多久、星期幾的幾點自動執行，在面板的「場景設定」修改。
 
 ```
-tingbo scene list
-tingbo scene run 回家
-tingbo scene set 早晨 --at 07:30 --volume 12 --minutes 45
+encorecast scene list
+encorecast scene run 回家
+encorecast scene set 早晨 --at 07:30 --volume 12 --minutes 45
+encorecast scene set 早晨 --days weekdays
 ```
+
+`--days` 可用 `daily`（每天，預設）、`weekdays`（週一到週五）、`weekends`（週六、週日），或列出幾天，例如 `mon,wed,fri`。平日只看星期，不管國定假日。
+
+## 漸強叫醒
+
+```
+encorecast scene set 早晨 --fade-in 10
+```
+
+或在「場景設定」選「漸強」。預設關閉；1 到 60 分鐘。
+
+- 從音量 1 慢慢升到場景音量，不會超過。連接好才開始計時。
+- 漸強途中調音量（面板、手機、指令或音響按鍵）、停止或執行別的場景，就放棄漸強，不再動音量。
+- 中途停止時，音響會留在當時的小音量；下次播放覺得太小聲，調一次就好。沒接上音響或連接途中取消，則還原原本的音量。
+- 正在聽音樂時執行，會直接用場景音量，不會先變小聲。
+- 漸強時間比「播多久」長時，會在升到場景音量之前停止。
+- 一起播放的螢幕或耳機也會跟著慢慢變大聲。放棄漸強時，它們會在約 20 秒內回到自己設定的音量，就算你是把音響調小聲。
+- `status` 的 `fading_to` 是目標音量，沒有在漸強時是 `null`。
 
 ## 規則
 
@@ -24,7 +43,13 @@ tingbo scene set 早晨 --at 07:30 --volume 12 --minutes 45
 - iPhone 自動化在 23:00–07:00 不會自動開播；同一場景三小時內觸發過也略過（被略過也重新計時，失敗不算）。執行過「出門」就重新計算。
 - 離開不到三小時又沒按「出門」，回家不會自動播；在家斷線超過三小時再連上，白天仍可能播放。
 - 「出門」不受上面兩條限制，連接途中也能停止。
-- 定時需要電腦醒著，而且工作列的聽播在執行；晚 5 分鐘內仍會補做，更晚就略過。失敗時在這 5 分鐘內會再試。
+- 星期幾只管定時，不影響按鈕與 iPhone 自動化。
+- 改了時間或星期，當天已經過去的時間不會補做。
+- 定時需要電腦醒著，而且工作列的 EncoreCast 在執行；晚 5 分鐘內仍會補做，更晚就略過；跨過午夜才補做的算前一天。失敗時在這 5 分鐘內會再試。
+
+## 給 AI
+
+MCP 工具 `scenes` 列出場景，`run_scene` 執行，`set_scene` 修改音量、播多久、時間、星期幾與漸強；只改設定，不會播放。大幅調高音量（一次超過 15）前要先問使用者。
 
 ## iPhone 自動化
 
@@ -36,10 +61,10 @@ tingbo scene set 早晨 --at 07:30 --volume 12 --minutes 45
 
 ## 登入 Windows 時自動啟動
 
-定時與手機控制需要聽播在執行。用 PowerShell 加入（路徑換成你的）：
+定時與手機控制需要 EncoreCast 在執行。用 PowerShell 加入（路徑換成你的）：
 
 ```powershell
-New-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Tingbo' -PropertyType String -Value '"C:\路徑\Tingbo-Tray.exe" --background'
+New-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'EncoreCast' -PropertyType String -Value '"C:\路徑\EncoreCast-Tray.exe" --background'
 ```
 
 `--background` 只待在工作列，不跳出面板，也不會自己播放。要關閉：工作管理員 → 啟動應用程式 → 停用。

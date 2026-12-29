@@ -1,0 +1,36 @@
+/* 面板與手機頁共用的顏色、封面、播放鍵與音量滑桿。 */
+:root {
+  color-scheme: light dark;
+  --back: #f2f2f1; --raise: #ffffff; --line: #d3d1ce; --text: #1f1d1b; --muted: #5f5a55; --accent: #a34f1c; --danger: #b3362d;
+  --disc: #211f1d; --dot: #46413c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --back: #1b1a19; --raise: #2b2927; --line: #3d3a37; --text: #f3f0ec; --muted: #b5aea6; --accent: #e9a26b; --danger: #ff9d91;
+    --disc: #131211; --dot: #38332f;
+  }
+}
+[hidden] { display: none !important; }
+button { padding: 0; border: 0; background: none; cursor: pointer; }
+svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+svg.small { width: 18px; height: 18px; color: var(--muted); }
+.solid { fill: currentColor; stroke: none; }
+.icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 8px; }
+.cover { flex: 0 1 328px; min-height: 0; overflow: hidden; border-radius: 8px; background: var(--disc) radial-gradient(circle, var(--dot) 2px, transparent 2.6px) center / 14px 14px; }
+.cover:has(img:not([hidden])) { background: var(--disc); }
+.cover img { display: block; width: 100%; height: 100%; object-fit: cover; animation: show 220ms ease-out; }
+@keyframes show { from { opacity: 0; } }
+.keys { display: flex; flex: none; align-items: center; justify-content: center; gap: 20px; margin-top: 4px; }
+.main { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--text); color: var(--back); transition: transform 120ms; }
+.main:active:enabled { transform: scale(0.94); }
+.main[aria-busy="true"] { animation: wait 1.1s ease-in-out infinite alternate; }
+@keyframes wait { to { opacity: 0.45; } }
+input[type="range"] { --fill: 0%; flex: 1; min-width: 0; height: 32px; margin: 0; background: none; appearance: none; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 4px; background: linear-gradient(to right, var(--accent) var(--fill), var(--line) var(--fill)); transition: height 120ms; }
+input[type="range"]::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: var(--text); appearance: none; }
+input[type="range"]:active::-webkit-slider-runnable-track { height: 12px; }
+input[type="range"]:active::-webkit-slider-thumb { margin-top: -2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { transition: none !important; animation: none !important; }
+}

@@ -1,20 +1,30 @@
-//! 聽播 Tingbo：把 Windows 的聲音送到舊款 DLNA 音響。
+//! EncoreCast：把 Windows 的聲音送到舊款 DLNA 音響。
+#[macro_use]
+mod i18n;
 mod align;
 mod audio;
+mod auto;
+mod awake;
 mod doctor;
 mod engine;
 mod error;
+mod fade;
+mod home;
 mod mcp;
 mod media;
 mod mirror;
+mod net;
 mod remote;
 mod renderer;
 mod scene;
 mod store;
+#[cfg(test)]
+mod wording;
 mod worker;
 
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use error::{Error, Result, err};
+use fade::Fade;
 use renderer::Renderer;
 use serde_json::{Value, json};
 use std::{
@@ -31,12 +41,12 @@ pub const DETACH: u32 = engine::NO_WINDOW | 0x0000_0200;
 
 #[derive(Parser)]
 #[command(
-    name = "tingbo",
+    name = "encorecast",
     version,
-    about = "把 Windows 的聲音送到舊款 DLNA 音響"
+    about = "Send Windows sound to old DLNA speakers"
 )]
 struct Cli {
-    /// 只在 stdout 輸出一個 JSON 物件（給 AI 與腳本用）
+    /// Print exactly one JSON object to stdout, for AI agents and scripts
     #[arg(long, global = true)]
     json: bool,
     #[command(subcommand)]
@@ -45,83 +55,95 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// 搜尋音響，並列出已儲存的音響
+    /// Search for speakers and list the saved ones
     Devices,
-    /// 用 IP 或描述檔網址加入音響（搜尋不到時使用）
+    /// Add a speaker by IP or description URL, for when the search misses it
     Add { address: String },
-    /// 列出可以擷取的 Windows 音訊輸出
+    /// List the Windows audio outputs that can be captured
     Sources,
-    /// 開始轉送；已經在轉送同一台就直接回報成功
+    /// Start streaming; succeeds right away if already streaming to that speaker
     Start {
-        /// 音響的名稱、id 或 IP；省略時用上次那台
+        /// Speaker name, id or IP; defaults to the last one used
         #[arg(long)]
         device: Option<String>,
-        /// 要擷取的 Windows 音訊輸出；省略時用上次的或 Windows 預設
+        /// Windows audio output to capture; defaults to the last one used or the Windows default
         #[arg(long)]
         source: Option<String>,
-        /// 音響音量 0–100；省略時不變
+        /// Speaker volume 0–100; unchanged if omitted
         #[arg(long, value_parser = clap::value_parser!(u32).range(0..=100))]
         volume: Option<u32>,
         #[arg(long, default_value = "auto", value_parser = ["auto", "lpcm", "lpcm-sized", "wav", "flac"])]
         format: String,
         #[arg(long, default_value_t = 5901)]
         port: u16,
-        /// 不要在轉送期間把 Windows 音量固定為 100%
+        /// Do not hold the Windows volume at 100% while streaming
         #[arg(long)]
         keep_windows_volume: bool,
     },
-    /// 停止轉送；本來就沒在轉送也算成功
+    /// Stop streaming; also succeeds if nothing is streaming
     Stop,
-    /// 目前狀態
+    /// Show the current status
     Status,
-    /// 讀取或設定音響音量
+    /// Read or set the speaker volume
     Volume {
         #[arg(value_parser = clap::value_parser!(u32).range(0..=100))]
         level: Option<u32>,
         #[arg(long)]
         device: Option<String>,
     },
-    /// 逐項檢查，指出沒聲音卡在哪裡（只檢查，不修改任何設定）
+    /// Check each step to find out why there is no sound; never changes any setting
     Doctor {
         #[arg(long)]
         device: Option<String>,
         #[arg(long, default_value_t = 5901)]
         port: u16,
     },
-    /// 場景：回家、早晨、睡前、出門
+    /// Scenes: Home, Morning, Bedtime and Leaving
     Scene {
         #[command(subcommand)]
         action: scene::Action,
     },
-    /// 同時播放：讓螢幕或耳機和音響一起出聲
+    /// Play on a monitor or headphones together with the speaker
     Output {
         #[command(subcommand)]
         action: mirror::Action,
     },
-    /// 看正在播的歌，或控制 Spotify 播放、暫停、換歌
+    /// Show the current song, or play, pause and skip in Spotify
     Music {
         #[command(subcommand)]
         action: media::Action,
     },
-    /// 緩衝：越長越不會斷音，但播放和暫停會慢這麼久。省略時顯示目前設定
+    /// Buffer: longer means fewer dropouts, but play and pause lag by as much. Shows the current setting if omitted
     Buffer {
-        /// 秒數；正在播放時會重新連接一次
+        /// Seconds; reconnects once if playing
         #[arg(value_parser = engine::BUFFERS)]
         seconds: Option<String>,
     },
-    /// 睡眠定時：幾分鐘後，或播完這首就停。省略時顯示目前設定
+    /// Sleep timer: stop after some minutes or after this song. Shows the current setting if omitted
     Sleep {
-        /// 分鐘數 1–600、track（播完這首）或 off
+        /// Minutes 1–600, track (after this song) or off
         after: Option<String>,
     },
-    /// 手機控制：給 iPhone 捷徑與手機網頁使用，預設關閉
+    /// Auto-connect: stream when music starts and disconnect after some silence. Shows the current setting if no option is given
+    Auto(auto::Change),
+    /// Keep the computer from sleeping while playing; the screen can still turn off. Shows the current setting if omitted
+    Awake {
+        #[arg(value_parser = ["on", "off"])]
+        state: Option<String>,
+    },
+    /// Phone control for the web page and the iPhone shortcut; off by default
     Remote {
         #[command(subcommand)]
         action: remote::Action,
     },
-    /// MCP 伺服器（stdio）：讓 AI 代理直接操作
+    /// MCP server over stdio, for AI agents
     Mcp,
-    /// 用 JSON 列出所有指令、參數、錯誤代碼與結束碼
+    /// Language of the panel, phone page and messages. Shows the current setting if omitted
+    Language {
+        /// Language code such as en, or auto to follow Windows
+        code: Option<String>,
+    },
+    /// List every command, argument, error code and exit code as JSON
     Schema,
     #[command(name = "__worker", hide = true)]
     Worker(worker::Job),
@@ -129,17 +151,39 @@ enum Cmd {
     RemoteServer,
 }
 
+/// 說明文字換成目前語言的指令定義。
+fn command() -> clap::Command {
+    fn localize(mut c: clap::Command) -> clap::Command {
+        if let Some(a) = c.get_about().map(ToString::to_string) {
+            c = c.about(i18n::text(&a));
+        }
+        c.mut_args(|a| match a.get_help().map(ToString::to_string) {
+            Some(h) => a.help(i18n::text(&h)),
+            None => a,
+        })
+        .mut_subcommands(localize)
+    }
+    localize(Cli::command())
+}
+fn parse<T: Into<std::ffi::OsString> + Clone>(
+    args: impl IntoIterator<Item = T>,
+) -> std::result::Result<Cli, clap::Error> {
+    Cli::from_arg_matches(&command().try_get_matches_from(args)?)
+}
+
 /// 供 MCP 與手機控制使用；和命令列走同一條路。
 pub fn invoke(args: &[String]) -> Result<Value> {
-    let all = std::iter::once("tingbo").chain(args.iter().map(String::as_str));
+    let all = std::iter::once("encorecast").chain(args.iter().map(String::as_str));
+    i18n::refresh();
     let cli =
-        Cli::try_parse_from(all).map_err(|e| err("usage", e.to_string().trim(), "檢查參數"))?;
+        parse(all).map_err(|e| err("usage", e.to_string().trim(), t!("Check the arguments")))?;
     run(cli.cmd)
 }
 
 fn main() {
     let json_wanted = std::env::args().any(|a| a == "--json");
-    let cli = match Cli::try_parse() {
+    i18n::refresh();
+    let cli = match parse(std::env::args_os()) {
         Ok(c) => c,
         Err(e) if !e.use_stderr() || !json_wanted => e.exit(),
         Err(e) => finish(
@@ -147,7 +191,7 @@ fn main() {
             Err(err(
                 "usage",
                 e.to_string().trim(),
-                "執行 `tingbo schema` 查看參數",
+                t!("Run `encorecast schema` to see the arguments"),
             )),
         ),
     };
@@ -171,7 +215,15 @@ fn finish(json: bool, r: Result<Value>) -> ! {
         (true, Ok(v)) => println!("{}", json!({"ok": true, "data": v})),
         (true, Err(e)) => println!("{}", json!({"ok": false, "error": e})),
         (false, Ok(v)) => show(&v, 0),
-        (false, Err(e)) => eprintln!("失敗：{}\n做法：{}\n（代碼 {}）", e.message, e.fix, e.code),
+        (false, Err(e)) => eprintln!(
+            "{}",
+            t!(
+                "Failed: {what}\nWhat to do: {fix}\n(code {code})",
+                what = e.message,
+                fix = e.fix,
+                code = e.code
+            )
+        ),
     }
     std::process::exit(code)
 }
@@ -183,7 +235,7 @@ fn show(v: &Value, pad: usize) {
         Value::Object(m) => {
             for (k, v) in m.iter().filter(|(_, v)| !v.is_null()) {
                 match v {
-                    Value::Array(a) if a.is_empty() => println!("{sp}{k}: （沒有）"),
+                    Value::Array(a) if a.is_empty() => println!("{sp}{k}: {}", t!("(none)")),
                     Value::Object(_) | Value::Array(_) => {
                         println!("{sp}{k}:");
                         show(v, pad + 2);
@@ -250,7 +302,7 @@ fn device(cfg: &mut Config, want: Option<&str>) -> Result<Renderer> {
         .iter()
         .map(|r| r.name.as_str())
         .collect::<Vec<_>>()
-        .join("、");
+        .join(&t!(", "));
     let pick = match &want {
         Some(w) => found.iter().find(|r| hit(&saved(r), w)),
         None if found.len() == 1 => found.first(),
@@ -265,14 +317,14 @@ fn device(cfg: &mut Config, want: Option<&str>) -> Result<Renderer> {
             if found.is_empty() {
                 err(
                     "device_not_found",
-                    "找不到音響",
-                    "執行 `tingbo add <音響的 IP>` 直接加入",
+                    t!("No speaker was found"),
+                    t!("Add it with `encorecast add <speaker IP>`"),
                 )
             } else {
                 err(
                     "device_not_found",
-                    "沒有指定音響，或名稱不符合",
-                    format!("用 --device 指定其中一台：{names}"),
+                    t!("No speaker was chosen, or the name does not match"),
+                    t!("Choose one with --device: {names}", names = names),
                 )
             }
         })),
@@ -290,8 +342,8 @@ fn status() -> Result<Value> {
         s.phase = "failed".into();
         s.error = Some(err(
             "internal",
-            "背景程式意外結束",
-            "再執行一次 `tingbo start`",
+            t!("The background process ended unexpectedly"),
+            t!("Run `encorecast start` again"),
         ));
     }
     if s.phase.is_empty() {
@@ -303,7 +355,8 @@ fn status() -> Result<Value> {
     Ok(json!({
         "running": true, "phase": s.phase, "device": s.device, "device_id": s.device_id, "source": s.source,
         "format": s.format, "verified": s.verified, "source_silent": s.source_silent, "lost_seconds": s.lost_seconds,
-        "position": s.position, "reconnects": s.reconnects, "outputs": s.outputs,
+        "network": s.network, "position": s.position, "reconnects": s.reconnects, "outputs": s.outputs,
+        "awake": s.awake, "fading_to": s.fading_to,
         "sleep": worker::sleep_status(),
     }))
 }
@@ -320,15 +373,16 @@ fn buffer(seconds: Option<&str>) -> Result<Value> {
     cfg.save()?;
     mirror::shift((i64::from(new) - i64::from(old)) * 1000)?;
     if store::running()? {
-        // 換緩衝不該取消已設好的睡眠定時。
+        // 換緩衝不該取消已設好的睡眠定時與漸強。
         let at = std::fs::read(store::path("stop.at")).ok();
+        let fade = fade::load();
         let port = match State::load()?.port {
             0 => 5901,
             p => p,
         };
         // 一定要重連才會套用，不靠 start 判斷。
         stop()?;
-        let st = start(None, None, None, "auto".into(), port, false)?;
+        let st = start(None, None, None, "auto".into(), port, false, fade)?;
         if let Some(at) = at {
             std::fs::write(store::path("stop.at"), at)?;
         }
@@ -341,8 +395,8 @@ fn sleep(after: Option<&str>) -> Result<Value> {
     let bad = || {
         err(
             "usage",
-            "定時要填 1–600 分鐘、track 或 off",
-            "例如 `tingbo sleep 30`",
+            t!("The timer must be 1–600 minutes, track or off"),
+            t!("For example `encorecast sleep 30`"),
         )
     };
     let when = match after {
@@ -364,7 +418,11 @@ fn sleep(after: Option<&str>) -> Result<Value> {
         ),
     };
     if !store::running()? {
-        return Err(err("usage", "目前沒有播放到音響", "先執行 `tingbo start`"));
+        return Err(err(
+            "usage",
+            t!("Nothing is playing on the speaker"),
+            t!("Run `encorecast start` first"),
+        ));
     }
     match when {
         Some(n) => worker::stop_at(Some(scene::now() + n * 60))?,
@@ -372,8 +430,8 @@ fn sleep(after: Option<&str>) -> Result<Value> {
             let key = media::track_key().ok_or_else(|| {
                 err(
                     "usage",
-                    "讀不到正在播的歌",
-                    "在 Spotify 播一首歌，或改用分鐘",
+                    t!("Could not read the current song"),
+                    t!("Play a song in Spotify, or use minutes instead"),
                 )
             })?;
             worker::stop_after_track(&key)?;
@@ -384,6 +442,7 @@ fn sleep(after: Option<&str>) -> Result<Value> {
 
 fn stop() -> Result<Value> {
     worker::stop_at(None)?;
+    fade::cancel()?;
     let was = store::running()?;
     if was {
         std::fs::write(store::path("stop.request"), b"")?;
@@ -392,14 +451,15 @@ fn stop() -> Result<Value> {
             if Instant::now() > end {
                 return Err(err(
                     "internal",
-                    "背景程式沒有在時限內停止",
-                    "稍後再執行一次 `tingbo stop`",
+                    t!("The background process did not stop in time"),
+                    t!("Run `encorecast stop` again in a moment"),
                 ));
             }
             thread::sleep(Duration::from_millis(100));
         }
     }
     worker::clear_stop_request();
+    fade::forget()?;
     Ok(json!({"running": false, "was_running": was}))
 }
 
@@ -425,9 +485,11 @@ fn start(
     format: String,
     port: u16,
     keep: bool,
+    fade: Option<Fade>,
 ) -> Result<Value> {
-    // 自己按播放就取消上一個場景的定時停止。
+    // 自己按播放就取消上一個場景的定時停止與漸強。
     worker::stop_at(None)?;
+    fade::cancel()?;
     let mut cfg = Config::load()?;
     let r = device(&mut cfg, dev.as_deref())?;
     let src = audio::pick(source.as_deref().or(cfg.default_source.as_deref()))?;
@@ -444,6 +506,9 @@ fn start(
             if let Some(v) = volume {
                 r.set_volume(v)?;
             }
+            if let Some(f) = &fade {
+                fade::apply(&r, f)?;
+            }
             let mut v = status()?;
             v["already_running"] = json!(true);
             return Ok(v);
@@ -453,8 +518,13 @@ fn start(
     if let Some((pid, name)) = engine::port_owner(port) {
         return Err(err(
             "port_busy",
-            format!("連接埠 {port} 正被 {name}（PID {pid}）使用"),
-            "先關閉那個程式，或用 --port 換一個連接埠（防火牆也要允許）",
+            t!(
+                "Port {port} is in use by {name} (PID {pid})",
+                port = port,
+                name = name,
+                pid = pid
+            ),
+            t!("Close that program, or pick another port with --port and allow it in the firewall"),
         ));
     }
     cfg.default_device = Some(r.id.clone());
@@ -463,6 +533,7 @@ fn start(
     }
     cfg.save()?;
     worker::clear_stop_request();
+    auto::release();
     State {
         phase: "starting".into(),
         device: r.name.clone(),
@@ -470,6 +541,11 @@ fn start(
         ..Default::default()
     }
     .save()?;
+    // 背景程式會先轉小聲再開始播。
+    match &fade {
+        Some(f) => f.save()?,
+        None => fade::forget()?,
+    }
 
     let mut c = Command::new(std::env::current_exe()?);
     c.args([
@@ -506,15 +582,19 @@ fn start(
         match s.phase.as_str() {
             "playing" => return status(),
             "failed" => {
-                return Err(s
-                    .error
-                    .unwrap_or_else(|| err("internal", "背景程式失敗", "執行 `tingbo doctor`")));
+                return Err(s.error.unwrap_or_else(|| {
+                    err(
+                        "internal",
+                        t!("The background process failed"),
+                        t!("Run `encorecast doctor`"),
+                    )
+                }));
             }
             "stopped" => {
                 return Err(err(
                     "internal",
-                    "啟動過程中被停止",
-                    "再執行一次 `tingbo start`",
+                    t!("It was stopped while starting"),
+                    t!("Run `encorecast start` again"),
                 ));
             }
             _ => {}
@@ -522,54 +602,95 @@ fn start(
         if child.try_wait()?.is_some() && State::load()?.phase == "starting" {
             return Err(err(
                 "internal",
-                "背景程式意外結束",
-                format!("查看 {}", store::path("worker.log").display()),
+                t!("The background process ended unexpectedly"),
+                t!("See {file}", file = store::path("worker.log").display()),
             ));
         }
         if Instant::now() > end {
             let _ = stop();
             return Err(err(
                 "playback_stalled",
-                "在時限內沒有開始播放",
-                "執行 `tingbo doctor`",
+                t!("Playback did not start in time"),
+                t!("Run `encorecast doctor`"),
             ));
         }
     }
 }
 
-fn schema() -> Value {
-    let root = Cli::command();
-    let cmds: Vec<Value> = root
-        .get_subcommands()
-        .filter(|c| !c.is_hide_set())
-        .map(|c| {
-            let args: Vec<Value> = c
-                .get_arguments()
-                .filter(|a| a.get_id() != "help" && a.get_id() != "json")
-                .map(|a| {
-                    json!({
-                        "name": a.get_long().map_or_else(|| a.get_id().to_string(), |l| format!("--{l}")),
-                        "required": a.is_required_set(),
-                        "takes_value": a.get_action().takes_values(),
-                        "choices": a.get_possible_values().iter().map(|v| v.get_name().to_string()).collect::<Vec<_>>(),
-                        "default": a.get_default_values().first().map(|d| d.to_string_lossy().into_owned()),
-                        "help": a.get_help().map(ToString::to_string),
-                    })
-                })
-                .collect();
-            json!({"name": c.get_name(), "about": c.get_about().map(ToString::to_string), "args": args})
+fn language(code: Option<&str>) -> Result<Value> {
+    match code {
+        None => {}
+        Some("auto") => match std::fs::remove_file(store::path(i18n::FILE)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        },
+        Some(c) => match i18n::LANGS.iter().find(|l| l.code.eq_ignore_ascii_case(c)) {
+            Some(l) => store::write(i18n::FILE, &l.code)?,
+            None => {
+                let codes: Vec<_> = i18n::LANGS.iter().map(|l| l.code).collect();
+                return Err(err(
+                    "usage",
+                    t!("There is no language “{code}”", code = c),
+                    t!("Use auto or one of: {codes}", codes = codes.join(&t!(", "))),
+                ));
+            }
+        },
+    }
+    i18n::refresh();
+    let all: Vec<Value> = i18n::LANGS
+        .iter()
+        .map(|l| json!({"code": l.code, "name": l.name}))
+        .collect();
+    Ok(
+        json!({"language": i18n::now().code, "setting": i18n::chosen().unwrap_or("auto".into()), "available": all}),
+    )
+}
+
+/// 一個指令的說明與參數；有下一層指令時一併列出。內部使用的不列。
+fn describe_command(c: &clap::Command) -> Value {
+    let args: Vec<Value> = c
+        .get_arguments()
+        .filter(|a| a.get_id() != "help" && a.get_id() != "json" && !a.is_hide_set())
+        .map(|a| {
+            json!({
+                "name": a.get_long().map_or_else(|| a.get_id().to_string(), |l| format!("--{l}")),
+                "required": a.is_required_set(),
+                "takes_value": a.get_action().takes_values(),
+                "choices": a.get_possible_values().iter().map(|v| v.get_name().to_string()).collect::<Vec<_>>(),
+                "default": a.get_default_values().first().map(|d| d.to_string_lossy().into_owned()),
+                "help": a.get_help().map(ToString::to_string),
+            })
         })
         .collect();
+    let mut v = json!({"name": c.get_name(), "about": c.get_about().map(ToString::to_string), "args": args});
+    let sub = describe_commands(c);
+    if !sub.is_empty() {
+        v["subcommands"] = json!(sub);
+    }
+    v
+}
+fn describe_commands(c: &clap::Command) -> Vec<Value> {
+    c.get_subcommands()
+        .filter(|c| !c.is_hide_set())
+        .map(describe_command)
+        .collect()
+}
+
+fn schema() -> Value {
+    let cmds = describe_commands(&command());
     json!({
-        "tool": "tingbo", "version": env!("CARGO_PKG_VERSION"),
-        "usage": "tingbo <command> --json",
+        "tool": "encorecast", "version": env!("CARGO_PKG_VERSION"),
+        "usage": "encorecast <command> --json",
         "output": {"success": {"ok": true, "data": {}}, "failure": {"ok": false, "error": {"code": "", "message": "", "fix": ""}}},
         "commands": cmds,
-        "errors": error::CODES.iter().map(|c| json!({"code": c.0, "exit": c.1, "meaning": c.2})).collect::<Vec<_>>(),
+        "errors": error::CODES.iter().map(|c| json!({"code": c.0, "exit": c.1, "meaning": i18n::text(c.2)})).collect::<Vec<_>>(),
     })
 }
 
 fn run(cmd: Cmd) -> Result<Value> {
+    if !matches!(cmd, Cmd::Schema) {
+        store::adopt_old()?;
+    }
     match cmd {
         Cmd::Devices => {
             let mut cfg = Config::load()?;
@@ -582,9 +703,9 @@ fn run(cmd: Cmd) -> Result<Value> {
                 json!({"id": d.id, "name": d.name, "location": d.location, "online": r.is_some(), "format": d.format})
             })).collect();
             let list: Vec<Value> = jobs.into_iter().filter_map(|j| j.join().ok()).collect();
-            let hint = list
-                .is_empty()
-                .then_some("搜尋不到時，執行 `tingbo add <音響的 IP>`");
+            let hint = list.is_empty().then_some(t!(
+                "If the search finds nothing, run `encorecast add <speaker IP>`"
+            ));
             Ok(json!({"devices": list, "default": cfg.default_device, "hint": hint}))
         }
         Cmd::Add { address } => {
@@ -609,26 +730,43 @@ fn run(cmd: Cmd) -> Result<Value> {
             format,
             port,
             keep_windows_volume,
-        } => start(device, source, volume, format, port, keep_windows_volume),
+        } => start(
+            device,
+            source,
+            volume,
+            format,
+            port,
+            keep_windows_volume,
+            None,
+        ),
         Cmd::Stop => stop(),
         Cmd::Status => status(),
         Cmd::Volume { level, device: d } => {
             let r = device(&mut Config::load()?, d.as_deref())?;
             if let Some(v) = level {
+                // 要在設定之前放棄漸強，設成同樣的音量也算。
+                if State::load()?.device_id == r.id {
+                    fade::forget()?;
+                }
                 r.set_volume(v)?;
             }
             Ok(json!({"device": r.name, "volume": r.volume()?}))
         }
         Cmd::Doctor { device: d, port } => doctor::run(d.as_deref(), port),
         Cmd::Schema => Ok(schema()),
+        Cmd::Language { code } => language(code.as_deref()),
         Cmd::Remote { action } => remote::run(action),
         Cmd::Scene { action } => scene::run(action),
         Cmd::Music { action } => media::run(action),
         Cmd::Buffer { seconds } => buffer(seconds.as_deref()),
+        Cmd::Auto(change) => auto::run(change),
+        Cmd::Awake { state } => awake::run(state.as_deref()),
         Cmd::Sleep { after } => sleep(after.as_deref()),
         Cmd::Output { action } => mirror::run(action),
-        Cmd::Worker(_) | Cmd::Mcp | Cmd::RemoteServer => {
-            Err(err("usage", "這個指令不能在這裡使用", "直接執行它"))
-        }
+        Cmd::Worker(_) | Cmd::Mcp | Cmd::RemoteServer => Err(err(
+            "usage",
+            t!("This command cannot be used here"),
+            t!("Run it directly"),
+        )),
     }
 }

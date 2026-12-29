@@ -4,13 +4,13 @@
 
 **Dê um bis à sua antiga caixa de som de rede.** O EncoreCast envia por Wi-Fi o som do seu PC com Windows para uma caixa de som DLNA.
 
-> Em desenvolvimento (0.3.0) e testado até agora em um único modelo de caixa de som. O painel, as mensagens da linha de comando e os guias vinculados estão disponíveis apenas em chinês tradicional. Os comandos ainda usam o nome antigo do projeto, `tingbo`.
+> Em desenvolvimento (0.3.0) e testado até agora em um único modelo de caixa de som. O painel e as mensagens da linha de comando estão em inglês e chinês tradicional; os guias vinculados, por enquanto, apenas em chinês tradicional.
 
 ## Por que usar
 
 - **A caixa de som não aparece?** Adicione pelo endereço IP.
 - **Conectou, mas não sai som?** Ele tenta vários formatos e só considera que deu certo quando o tempo de reprodução da caixa realmente avança.
-- **Não sabe qual é o problema?** O `tingbo doctor` verifica cada etapa e sugere uma solução, sem alterar suas configurações.
+- **Não sabe qual é o problema?** O `encorecast doctor` verifica cada etapa e sugere uma solução, sem alterar suas configurações.
 - **A conexão caiu?** Ele reconecta sozinho. Se você tocar outra coisa na caixa de som, o EncoreCast cede a vez.
 
 ## Do que você precisa
@@ -30,10 +30,10 @@ git clone https://github.com/skydreamer0/encorecast.git
 cd encorecast
 cargo build --release
 cargo build --release --manifest-path app/src-tauri/Cargo.toml
-Copy-Item app\src-tauri\target\release\Tingbo-Tray.exe target\release\
+Copy-Item app\src-tauri\target\release\EncoreCast-Tray.exe target\release\
 ```
 
-Mantenha `Tingbo-Tray.exe` e `tingbo.exe` na mesma pasta. Abra o `Tingbo-Tray.exe` para usar o painel da barra de tarefas ou use os comandos abaixo.
+Mantenha `EncoreCast-Tray.exe` e `encorecast.exe` na mesma pasta. Abra o `EncoreCast-Tray.exe` para usar o painel da barra de tarefas ou use os comandos abaixo.
 
 ## Como usar
 
@@ -41,12 +41,12 @@ Troque o endereço e o nome da saída pelos seus:
 
 ```powershell
 cd target\release
-.\tingbo devices
-.\tingbo add 192.0.2.10
-.\tingbo sources
-.\tingbo start --source "Realtek Digital Output" --volume 15
-.\tingbo doctor
-.\tingbo stop
+.\encorecast devices
+.\encorecast add 192.0.2.10
+.\encorecast sources
+.\encorecast start --source "Realtek Digital Output" --volume 15
+.\encorecast doctor
+.\encorecast stop
 ```
 
 - Se o `devices` encontrar sua caixa de som, pule o `add`.
@@ -56,19 +56,20 @@ cd target\release
 ## Mais recursos
 
 - **Painel da barra de tarefas:** capa, controles do Spotify, volume, timer para dormir e atalhos. [Guia do painel](../../docs/panel.md)
-- **iPhone e Siri:** controle por uma página web ou um atalho. Desativado por padrão. [Guia da Siri](../../docs/siri.md)
-- **Cenas:** chegar em casa, manhã, hora de dormir e sair, com programação diária. [Guia de cenas](../../docs/scenes.md)
+- **iPhone e Siri:** controle por uma página web ou um atalho. Desativado por padrão. [Guia da Siri](../../docs/siri.md) Por enquanto, o atalho da Siri já pronto está disponível apenas em chinês tradicional. A página para celular foi redesenhada há pouco e ainda não foi conferida em um iPhone real.
+- **Cenas:** chegar em casa, manhã, hora de dormir e sair. Podem ser programadas por dia da semana, com o volume subindo aos poucos para acordar você. [Guia de cenas](../../docs/scenes.md)
+- **Conexão automática:** conecta quando o Spotify começa a tocar e desconecta após 10 minutos de silêncio. Desativada por padrão. É um recurso novo, e a desconexão automática ainda não foi confirmada em uma caixa de som real.
 - **Duas saídas ao mesmo tempo:** use um monitor ou fones de ouvido junto com a caixa de som. O alinhamento automático é experimental.
 
 ## Para agentes de IA
 
-Adicione `--json` a qualquer comando para receber um único objeto JSON e execute `tingbo schema` para ver todos os comandos e códigos de erro. O EncoreCast também é um servidor MCP via stdio:
+Adicione `--json` a qualquer comando para receber um único objeto JSON e execute `encorecast schema` para ver todos os comandos e códigos de erro. O EncoreCast também é um servidor MCP via stdio:
 
 ```json
 {
   "mcpServers": {
     "encorecast": {
-      "command": "C:\\path\\to\\tingbo.exe",
+      "command": "C:\\path\\to\\encorecast.exe",
       "args": ["mcp"]
     }
   }
@@ -88,8 +89,8 @@ Tem outra caixa de som? Abra uma issue com o modelo e o resultado. Antes, remova
 
 ## Bom saber
 
-- O PC precisa estar ligado e fora do modo de suspensão.
-- Um buffer maior costuma reduzir os cortes: `tingbo buffer 5`. Em troca, iniciar e pausar demora mais.
+- O PC precisa estar ligado e fora do modo de suspensão. Enquanto há som tocando na caixa, o EncoreCast impede que o PC entre em suspensão por inatividade; desative com `encorecast awake off`.
+- Um buffer maior costuma reduzir os cortes: `encorecast buffer 5`. Em troca, iniciar e pausar demora mais.
 - O controle pelo celular usa HTTP sem criptografia, e o endereço equivale a uma senha. Use apenas em uma rede doméstica confiável e nunca abra a porta para a internet.
 
 ## Licença

@@ -1,14 +1,14 @@
 [package]
-name = "tingbo-app"
+name = "encorecast-app"
 version = "0.3.0"
 edition = "2024"
 rust-version = "1.90"
-description = "Tray window for Tingbo"
+description = "Tray window for EncoreCast"
 license = "MIT"
 publish = false
 
 [[bin]]
-name = "Tingbo-Tray"
+name = "EncoreCast-Tray"
 path = "src/main.rs"
 
 [build-dependencies]

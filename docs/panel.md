@@ -10,16 +10,16 @@
 ## 睡眠定時
 
 ```
-tingbo sleep 30       # 30 分鐘後漸弱停止
-tingbo sleep track    # 播完這首就停
-tingbo sleep off
+encorecast sleep 30       # 30 分鐘後漸弱停止
+encorecast sleep track    # 播完這首就停
+encorecast sleep off
 ```
 
 「播完這首」以換歌判斷：手動換歌也會停；單曲循環不會停。
 
 ## 斷音時：緩衝
 
-「設定」→「斷音時」，或 `tingbo buffer 2|5|8`。播放中更換會重連一次；已對齊的螢幕延遲會跟著移，換完最好再確認對齊。
+「設定」→「斷音時」，或 `encorecast buffer 2|5|8`。播放中更換會重連一次；已對齊的螢幕延遲會跟著移，換完最好再確認對齊。
 
 2026-12-28 用 Onyx 實測，讓引擎停送 4 秒：
 
@@ -31,10 +31,35 @@ tingbo sleep off
 
 這是模擬短暫卡頓，不是真的 Wi-Fi 干擾。Wi-Fi 長時間不穩時，緩衝用完一樣會斷。3 秒內的停頓偵測不到，不會列入少播秒數。
 
+## 自動連接
+
+「設定」→「自動連接」，或 `encorecast auto --state on`。預設關閉；面板程式在執行時才有效。
+
+- Spotify 正在播，而且聲音來源持續有聲音 3 秒，就接上音響；通知音不會觸發。`--trigger any` 讓任何聲音都算。
+- 安靜 10 分鐘後斷開（`--idle`）。連接時音量最高 20（`--limit`），原本更小聲就不變。
+- 23:00–07:00 不自動連接。
+- 手動停止或音響被別人接手後，要等音樂停過 8 秒，才會再自動連接。連不上時每 2 分鐘再試。
+
+## 不讓電腦睡眠
+
+「設定」→「不讓電腦睡眠」，或 `encorecast awake on|off`。預設開啟，改了馬上生效。
+
+- 只在音響正在播、而且有聲音時阻止電腦睡眠；螢幕仍可關閉。安靜超過 2 分鐘、停止、失敗或程式結束就解除，之後照 Windows 的設定睡眠。
+- 只擋閒置太久的自動睡眠。自己按睡眠、闔上筆電或電池快沒電時，仍會睡眠。
+- `status` 的 `awake` 是目前有沒有在阻止。
+
+## 網路提示
+
+播放時每秒各測一次電腦到音響、電腦到路由器。最近一分鐘有 3 次沒回應或超過 150 ms，就提醒是哪一段不穩（`status` 的 `network`：`good`、`speaker`、`computer`、`unknown`）。門檻來自一台 Onyx：斷音時約 3–5 次，正常時 0 次。音響不理會這種測試時不提醒。
+
 ## 快捷鍵
 
 `Ctrl+Alt+P` 播放／暫停，`Ctrl+Alt+↑`／`↓` 音量加減 2。面板在執行時才有效，可在設定關閉；被其他程式占用時會列出來。
 
 ## 給 AI
 
-`tingbo music status|play|pause|toggle|next|previous`，MCP 工具 `now_playing`、`control_music`、`sleep_timer`、`set_buffer`。
+`encorecast music status|play|pause|toggle|next|previous`，MCP 工具 `now_playing`、`control_music`、`sleep_timer`、`set_buffer`、`auto_connect`。
+
+## 語言
+
+「設定」→「語言」，或 `encorecast language en`。預設跟著 Windows 顯示語言，目前有英文與繁體中文。面板、手機頁、工作列選單與訊息會一起換。

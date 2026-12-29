@@ -53,23 +53,23 @@ impl Default for Output {
 
 #[derive(clap::Subcommand)]
 pub enum Action {
-    /// 列出可以和音響同時出聲的電腦輸出
+    /// List the computer outputs that can play together with the speaker
     List,
-    /// 開關與調整；播放中立即生效，沒給的欄位不變
+    /// Switch or adjust one; takes effect at once, and omitted options stay unchanged
     Set {
         output: String,
         #[arg(long, value_parser = ["on", "off"])]
         state: Option<String>,
         #[arg(long, value_parser = clap::value_parser!(u32).range(0..=100))]
         volume: Option<u32>,
-        /// 延遲（毫秒）：這個輸出比音響早出聲就調大
+        /// Delay in milliseconds; raise it if this output is ahead of the speaker
         #[arg(long, value_parser = clap::value_parser!(u32).range(MIN_DELAY as i64..=MAX_DELAY as i64))]
         delay: Option<u32>,
     },
-    /// 用麥克風自動對齊音響：錄音約 35 秒，途中這個輸出會出聲約 10 秒。錄音不存檔
+    /// Align with the speaker by microphone: records for about 35 seconds, and this output plays for about 10 of them. Nothing is saved
     Align {
         output: String,
-        /// 麥克風名稱；省略時用上次的
+        /// Microphone name; defaults to the last one used
         #[arg(long)]
         mic: Option<String>,
     },
@@ -90,11 +90,11 @@ pub fn shift(ms: i64) -> Result<()> {
 }
 
 /// 不能同時播放的原因。虛擬輸出常會轉回來源，造成聲音一直繞圈。
-fn blocked(id: &str, name: &str, source: &str) -> Option<&'static str> {
+fn blocked(id: &str, name: &str, source: &str) -> Option<String> {
     if id == source {
-        Some("這是聲音來源，不能延遲")
+        Some(t!("This is the sound source and cannot be delayed"))
     } else if name.to_lowercase().contains("virtual") {
-        Some("虛擬輸出可能產生回音")
+        Some(t!("A virtual output may cause an echo"))
     } else {
         None
     }
@@ -154,17 +154,28 @@ fn list() -> Result<Value> {
 
 fn align(output: &str, mic: Option<String>) -> Result<Value> {
     let Some(_lock) = store::lock("align.lock")? else {
-        return Err(err("usage", "正在對齊", "等它完成"));
+        return Err(err(
+            "usage",
+            t!("Alignment is already running"),
+            t!("Wait for it to finish"),
+        ));
     };
     let before = State::load()?;
     if !store::running()? || before.phase != "playing" || before.source_silent {
-        return Err(err("usage", "要先在音響播放音樂", "開始播放後再對齊"));
+        return Err(err(
+            "usage",
+            t!("Music has to be playing on the speaker first"),
+            t!("Start playing, then align"),
+        ));
     }
     if before.drift > 4 {
         return Err(err(
             "playback_stalled",
-            format!("音響斷過音，已落後約 {} 秒", before.drift),
-            "停止後重新播放，再對齊一次",
+            t!(
+                "The speaker dropped out and is about {n} seconds behind",
+                n = before.drift
+            ),
+            t!("Stop, play again, then align once more"),
         ));
     }
     let mic = match mic {
@@ -172,7 +183,11 @@ fn align(output: &str, mic: Option<String>) -> Result<Value> {
         None => store::read::<String>("mic.json")?,
     };
     if mic.is_empty() {
-        return Err(err("usage", "還沒選麥克風", "用 --mic 指定"));
+        return Err(err(
+            "usage",
+            t!("No microphone is selected"),
+            t!("Choose one with --mic"),
+        ));
     }
     let mic = audio::pick_mic(&mic)?;
     let source = source_id()?;
@@ -193,7 +208,11 @@ fn align(output: &str, mic: Option<String>) -> Result<Value> {
         }
     };
     if let Some(why) = blocked(&mine.id, &mine.name, &source) {
-        return Err(err("usage", format!("{}：{why}", mine.name), "選其他輸出"));
+        return Err(err(
+            "usage",
+            t!("{name}: {why}", name = mine.name, why = why),
+            t!("Choose another output"),
+        ));
     }
     let with = |o: &Output, quiet: bool| {
         let mut all = saved.clone();
@@ -241,13 +260,17 @@ fn align(output: &str, mic: Option<String>) -> Result<Value> {
         {
             return Err(err(
                 "playback_stalled",
-                "音響剛才斷音，這次結果不準",
-                "等播放穩定後再試一次",
+                t!("The speaker just dropped out, so this result is not reliable"),
+                t!("Try again once playback is steady"),
             ));
         }
         let ms = (f64::from(try_at) + speaker - heard).round();
         if !(f64::from(MIN_DELAY)..=f64::from(MAX_DELAY)).contains(&ms) {
-            return Err(err("not_heard", "量到的延遲不合理", "再試一次"));
+            return Err(err(
+                "not_heard",
+                t!("The measured delay does not make sense"),
+                t!("Try once more"),
+            ));
         }
         Ok(ms as u32)
     };
@@ -291,7 +314,11 @@ pub fn run(a: Action) -> Result<Value> {
     if state.as_deref() == Some("on")
         && let Some(why) = blocked(&id, &name, &source_id()?)
     {
-        return Err(err("usage", format!("{name}：{why}"), "選其他輸出"));
+        return Err(err(
+            "usage",
+            t!("{name}: {why}", name = name, why = why),
+            t!("Choose another output"),
+        ));
     }
     let i = all.iter().position(|o| o.id == id).unwrap_or_else(|| {
         all.push(Output {
@@ -421,10 +448,11 @@ pub struct Mirror {
     job: Option<JoinHandle<()>>,
 }
 impl Mirror {
-    pub fn start(source: &str) -> Self {
+    /// `fade` 是一開始的大小（百分比）。
+    pub fn start(source: &str, fade: u32) -> Self {
         let mut m = Self {
             stop: Default::default(),
-            fade: Arc::new(AtomicU32::new(100)),
+            fade: Arc::new(AtomicU32::new(fade)),
             status: Default::default(),
             job: None,
         };
@@ -679,12 +707,12 @@ mod tests {
         assert!(blocked("b", "Sonic Studio Virtual Mixer", "a").is_some());
         assert!(blocked("b", "LG", "a").is_none());
     }
-    /// 真實裝置、完全靜音：TINGBO_FROM 與 TINGBO_TO 填輸出名稱。
+    /// 真實裝置、完全靜音：ENCORECAST_FROM 與 ENCORECAST_TO 填輸出名稱。
     #[test]
     #[ignore]
     fn silent_trial() {
         let id = |k| audio::pick(Some(&std::env::var(k).unwrap())).unwrap().id;
-        let (from, to) = (id("TINGBO_FROM"), id("TINGBO_TO"));
+        let (from, to) = (id("ENCORECAST_FROM"), id("ENCORECAST_TO"));
         let d = Arc::new(Dial {
             volume: 0.into(),
             delay: 3000.into(),

@@ -1,5 +1,11 @@
-//! 工作列面板。只負責顯示與收集選擇，所有動作都交給同資料夾的 `tingbo.exe`。
+//! 工作列面板。只負責顯示與收集選擇，所有動作都交給同資料夾的 `encorecast.exe`。
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+#[macro_use]
+#[path = "../../../src/i18n.rs"]
+mod i18n;
+#[path = "../../../src/home.rs"]
+mod home;
 
 use serde_json::{Value, json};
 use std::{
@@ -21,27 +27,27 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 const NO_WINDOW: u32 = 0x0800_0000;
 const ALLOWED: &[&str] = &[
     "devices", "add", "sources", "start", "stop", "status", "volume", "doctor", "remote", "scene",
-    "output", "music", "sleep", "buffer",
+    "output", "music", "sleep", "buffer", "auto", "awake", "language",
 ];
 
 #[derive(Default)]
 struct Hidden(Mutex<Option<Instant>>);
 
 fn exe() -> PathBuf {
-    std::env::var_os("TINGBO_CLI")
+    std::env::var_os("ENCORECAST_CLI")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             std::env::current_exe()
                 .ok()
-                .and_then(|p| Some(p.parent()?.join("tingbo.exe")))
+                .and_then(|p| Some(p.parent()?.join("encorecast.exe")))
                 .unwrap_or_default()
         })
 }
 
 fn call(args: &[String]) -> Value {
-    let fail = |m: String| json!({"ok": false, "error": {"code": "app", "message": m, "fix": "確認 tingbo.exe 和這個程式放在同一個資料夾"}});
+    let fail = |m: String| json!({"ok": false, "error": {"code": "app", "message": m, "fix": t!("Keep encorecast.exe in the same folder as this program")}});
     if !args.first().is_some_and(|a| ALLOWED.contains(&a.as_str())) {
-        return fail("不允許的指令".into());
+        return fail(t!("This command is not allowed"));
     }
     match Command::new(exe())
         .args(args)
@@ -50,16 +56,16 @@ fn call(args: &[String]) -> Value {
         .output()
     {
         Ok(o) => serde_json::from_slice(&o.stdout)
-            .unwrap_or_else(|_| fail("tingbo.exe 沒有正常回應".into())),
-        Err(e) => fail(format!("無法執行 tingbo.exe：{e}")),
+            .unwrap_or_else(|_| fail(t!("encorecast.exe did not respond properly"))),
+        Err(e) => fail(t!("Could not run encorecast.exe: {why}", why = e)),
     }
 }
 
 #[tauri::command]
-async fn tingbo(args: Vec<String>) -> Value {
+async fn cli(args: Vec<String>) -> Value {
     tauri::async_runtime::spawn_blocking(move || call(&args))
         .await
-        .unwrap_or_else(|e| json!({"ok": false, "error": {"code": "app", "message": e.to_string(), "fix": "重試一次"}}))
+        .unwrap_or_else(|e| json!({"ok": false, "error": {"code": "app", "message": e.to_string(), "fix": t!("Try again")}}))
 }
 
 /// 按一次調整的音量。
@@ -74,12 +80,7 @@ struct Failed(Mutex<Vec<&'static str>>);
 
 /// 有這個檔案就是關閉快捷鍵。
 fn keys_off() -> PathBuf {
-    std::env::var_os("TINGBO_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(".tingbo")
-        })
-        .join("hotkeys.off")
+    home::dir().join("hotkeys.off")
 }
 
 fn register(app: &AppHandle, on: bool) {
@@ -111,9 +112,11 @@ fn hotkeys(app: AppHandle, on: Option<bool>) -> Value {
 }
 
 /// 連按時合併成一次調整，不會排隊慢慢變。
-fn press(keys: mpsc::Receiver<i64>) {
-    while let Ok(first) = keys.recv() {
-        let all: Vec<i64> = std::iter::once(first).chain(keys.try_iter()).collect();
+fn press(keys: mpsc::Receiver<(AppHandle, i64)>) {
+    while let Ok((app, first)) = keys.recv() {
+        let all: Vec<i64> = std::iter::once(first)
+            .chain(keys.try_iter().map(|k| k.1))
+            .collect();
         if all.iter().filter(|k| **k == 0).count() % 2 == 1 {
             call(&["music".into(), "toggle".into()]);
         }
@@ -123,6 +126,8 @@ fn press(keys: mpsc::Receiver<i64>) {
         {
             call(&["volume".into(), (v + by).clamp(0, 100).to_string()]);
         }
+        // 面板開著時立刻跟著變。
+        let _ = app.emit("keys", ());
     }
 }
 
@@ -161,24 +166,74 @@ fn open(app: &AppHandle, near: Option<(f64, f64)>) {
     let _ = w.emit("shown", true);
 }
 
-fn tooltip(v: &Value) -> String {
-    let d = &v["data"];
-    match d["phase"].as_str() {
-        Some("playing") => format!(
-            "聽播：正在播放到 {}",
-            d["device"].as_str().unwrap_or("音響")
-        ),
-        Some("starting") => "聽播：正在連接".into(),
-        Some("reconnecting") => "聽播：正在重新連線".into(),
-        Some("failed") => format!(
-            "聽播：已中斷，{}",
-            d["error"]["message"].as_str().unwrap_or("點開查看原因")
-        ),
-        _ => "聽播：未播放".into(),
+/// 工作列選單的文字，換語言時要跟著改。
+struct Labels {
+    open: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
+}
+fn labels() -> [String; 2] {
+    [t!("Open EncoreCast"), t!("Stop playing and quit")]
+}
+
+/// 依螢幕縮放挑剛好的大小；讓 Windows 自己縮，線條會糊在一起。
+fn tray_icon(scale: f64) -> tauri::image::Image<'static> {
+    match (16.0 * scale).round() as u32 {
+        0..=16 => tauri::include_image!("icons/tray-16.png"),
+        17..=20 => tauri::include_image!("icons/tray-20.png"),
+        21..=24 => tauri::include_image!("icons/tray-24.png"),
+        _ => tauri::include_image!("icons/tray-32.png"),
     }
 }
 
+/// 重新決定語言並更新選單，回傳語言有沒有變。
+fn relabel(app: &AppHandle) -> bool {
+    let before = i18n::now().code;
+    i18n::refresh();
+    let [open, quit] = labels();
+    let l = app.state::<Labels>();
+    let _ = l.open.set_text(open);
+    let _ = l.quit.set_text(quit);
+    i18n::now().code != before
+}
+
+/// 面板載入時取得目前語言的文字。
+#[tauri::command]
+fn texts(app: AppHandle) -> Value {
+    relabel(&app);
+    let texts: Value = serde_json::from_str(i18n::table_json()).unwrap_or_default();
+    json!({"language": i18n::now().code, "texts": texts})
+}
+
+fn tooltip(v: &Value) -> String {
+    let d = &v["data"];
+    let name = d["device"].as_str().unwrap_or("–");
+    let state = match (d["phase"].as_str(), d["network"].as_str()) {
+        (Some("playing"), Some("speaker")) => {
+            t!(
+                "playing on {name}, but the speaker's Wi-Fi is unstable",
+                name = name
+            )
+        }
+        (Some("playing"), Some("computer")) => {
+            t!(
+                "playing on {name}, but the computer's network is unstable",
+                name = name
+            )
+        }
+        (Some("playing"), _) => t!("playing on {name}", name = name),
+        (Some("starting"), _) => t!("connecting"),
+        (Some("reconnecting"), _) => t!("reconnecting"),
+        (Some("failed"), _) => match d["error"]["message"].as_str() {
+            Some(why) => t!("interrupted. {why}", why = why),
+            None => t!("interrupted. Open to see why"),
+        },
+        _ => t!("not playing"),
+    };
+    t!("EncoreCast: {state}", state = state)
+}
+
 fn main() {
+    i18n::refresh();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             open(app, None)
@@ -187,24 +242,24 @@ fn main() {
             let (send, keys) = mpsc::channel();
             thread::spawn(move || press(keys));
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(move |_, key, e| {
+                .with_handler(move |app, key, e| {
                     if e.state() == ShortcutState::Pressed
                         && let Some(k) = KEYS.iter().find(|k| {
                             k.0.parse()
                                 .is_ok_and(|s: tauri_plugin_global_shortcut::Shortcut| s == *key)
                         })
                     {
-                        let _ = send.send(k.2);
+                        let _ = send.send((app.clone(), k.2));
                     }
                 })
                 .build()
         })
         .manage(Hidden::default())
         .manage(Failed::default())
-        .invoke_handler(tauri::generate_handler![tingbo, dismiss, hotkeys])
+        .invoke_handler(tauri::generate_handler![cli, texts, dismiss, hotkeys])
         .on_window_event(|w, e| match e {
-            // 開發時用 TINGBO_PIN 固定面板，方便截圖。
-            WindowEvent::Focused(false) if std::env::var_os("TINGBO_PIN").is_none() => {
+            // 開發時用 ENCORECAST_PIN 固定面板，方便截圖。
+            WindowEvent::Focused(false) if std::env::var_os("ENCORECAST_PIN").is_none() => {
                 if let Some(w) = w.app_handle().get_webview_window("main") {
                     hide(&w);
                 }
@@ -218,10 +273,18 @@ fn main() {
             _ => {}
         })
         .setup(|app| {
-            let show = MenuItem::with_id(app, "open", "開啟聽播", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "停止播放並結束", true, None::<&str>)?;
-            let mut tray = TrayIconBuilder::with_id("tray")
-                .tooltip("聽播")
+            let [open_text, quit_text] = labels();
+            let show = MenuItem::with_id(app, "open", open_text, true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", quit_text, true, None::<&str>)?;
+            app.manage(Labels {
+                open: show.clone(),
+                quit: quit.clone(),
+            });
+            let tray = TrayIconBuilder::with_id("tray")
+                .tooltip("EncoreCast")
+                .icon(tray_icon(
+                    app.primary_monitor()?.map_or(1.0, |m| m.scale_factor()),
+                ))
                 .menu(&Menu::with_items(app, &[&show, &quit])?)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, e| match e.id().as_ref() {
@@ -256,10 +319,9 @@ fn main() {
                         }
                     }
                 });
-            if let Some(i) = app.default_window_icon() {
-                tray = tray.icon(i.clone());
-            }
             tray.build(app)?;
+            // 改名後第一次執行時，這個指令會把舊設定帶過來，要在讀設定之前。
+            call(&["status".into()]);
             register(app.handle(), !keys_off().exists());
             let h = app.handle().clone();
             thread::spawn(move || {
@@ -267,11 +329,21 @@ fn main() {
                 thread::spawn(|| {
                     for _ in 0..30 {
                         let r = &call(&["remote".into(), "status".into()])["data"];
-                        if r["enabled"] != true || r["on"] == true {
+                        if r["enabled"] == false || r["on"] == true {
                             break;
                         }
-                        call(&["remote".into(), "on".into()]);
+                        if r["enabled"] == true {
+                            call(&["remote".into(), "on".into()]);
+                        }
                         thread::sleep(Duration::from_secs(10));
+                    }
+                });
+                // 自動連接：每次聽一小段時間，沒開或正在播就等一下再看。
+                thread::spawn(|| {
+                    loop {
+                        if call(&["auto".into(), "--tick".into()])["data"]["active"] != true {
+                            thread::sleep(Duration::from_secs(5));
+                        }
                     }
                 });
                 // 定時場景另開一條，執行時不卡住狀態更新。
@@ -282,6 +354,10 @@ fn main() {
                     }
                 });
                 loop {
+                    // 可能是用指令換了語言。
+                    if relabel(&h) {
+                        let _ = h.emit("language", ());
+                    }
                     let t = tooltip(&call(&["status".into()]));
                     if let Some(tray) = h.tray_by_id("tray") {
                         let _ = tray.set_tooltip(Some(t));
@@ -296,7 +372,7 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("無法開啟聽播");
+        .expect("could not start");
 }
 
 #[cfg(test)]
@@ -306,7 +382,7 @@ mod tests {
     fn only_known_commands_run() {
         assert_eq!(
             call(&["__worker".into()])["error"]["message"],
-            "不允許的指令"
+            "This command is not allowed"
         );
         assert_eq!(call(&[])["ok"], false);
     }
@@ -324,9 +400,9 @@ mod tests {
     #[test]
     fn tooltip_explains_state() {
         assert_eq!(
-            tooltip(&json!({"data": {"phase": "playing", "device": "客廳"}})),
-            "聽播：正在播放到 客廳"
+            tooltip(&json!({"data": {"phase": "playing", "device": "Den"}})),
+            "EncoreCast: playing on Den"
         );
-        assert_eq!(tooltip(&json!({"ok": false})), "聽播：未播放");
+        assert_eq!(tooltip(&json!({"ok": false})), "EncoreCast: not playing");
     }
 }

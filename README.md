@@ -4,13 +4,13 @@
 
 **Give your old network speaker an encore.** EncoreCast plays whatever your Windows PC is playing on a DLNA speaker, over Wi-Fi.
 
-> In development (0.3.0), tested on one speaker model so far. The panel, command-line messages and linked guides are currently in Traditional Chinese only. The commands are still named `tingbo`, the project's earlier name.
+> In development (0.3.0), tested on one speaker model so far. The panel and command-line messages come in English and Traditional Chinese. The linked guides are currently in Traditional Chinese only.
 
 ## Why use it
 
 - **Speaker not showing up?** Add it by IP address.
 - **Connected but silent?** It tries several stream formats and reports success only when the speaker's playback clock is really moving.
-- **No idea what is wrong?** `tingbo doctor` checks each step and suggests a fix. It never changes your settings.
+- **No idea what is wrong?** `encorecast doctor` checks each step and suggests a fix. It never changes your settings.
 - **Connection dropped?** It reconnects by itself, and steps aside when you play something else on the speaker.
 
 ## What you need
@@ -30,10 +30,10 @@ git clone https://github.com/skydreamer0/encorecast.git
 cd encorecast
 cargo build --release
 cargo build --release --manifest-path app/src-tauri/Cargo.toml
-Copy-Item app\src-tauri\target\release\Tingbo-Tray.exe target\release\
+Copy-Item app\src-tauri\target\release\EncoreCast-Tray.exe target\release\
 ```
 
-Keep `Tingbo-Tray.exe` and `tingbo.exe` in the same folder. Open `Tingbo-Tray.exe` for the taskbar panel, or use the command line below.
+Keep `EncoreCast-Tray.exe` and `encorecast.exe` in the same folder. Open `EncoreCast-Tray.exe` for the taskbar panel, or use the command line below.
 
 ## Use
 
@@ -41,12 +41,12 @@ Replace the example address and output name with your own:
 
 ```powershell
 cd target\release
-.\tingbo devices
-.\tingbo add 192.0.2.10
-.\tingbo sources
-.\tingbo start --source "Realtek Digital Output" --volume 15
-.\tingbo doctor
-.\tingbo stop
+.\encorecast devices
+.\encorecast add 192.0.2.10
+.\encorecast sources
+.\encorecast start --source "Realtek Digital Output" --volume 15
+.\encorecast doctor
+.\encorecast stop
 ```
 
 - If `devices` finds your speaker, you can skip `add`.
@@ -56,19 +56,20 @@ cd target\release
 ## More features
 
 - **Taskbar panel:** cover art, Spotify playback controls, volume, sleep timer and shortcuts. [Panel guide](docs/panel.md)
-- **iPhone and Siri:** control it from a web page or a shortcut. Off by default. [Siri guide](docs/siri.md)
-- **Scenes:** arrive home, morning, bedtime and leaving, with daily schedules. [Scenes guide](docs/scenes.md)
+- **iPhone and Siri:** control it from a web page or a shortcut. Off by default. [Siri guide](docs/siri.md) The ready-made Siri shortcut is in Traditional Chinese only for now. The phone page was recently redesigned and has not been checked on a real iPhone yet.
+- **Scenes:** arrive home, morning, bedtime and leaving. Schedule them by day of the week, and let the volume rise gradually to wake you. [Scenes guide](docs/scenes.md)
+- **Automatic connection:** connects when Spotify starts playing and disconnects after 10 minutes of silence. Off by default. It is new, and the automatic disconnect has not been confirmed on a real speaker yet.
 - **Play on two outputs:** use a monitor or headphones together with the speaker. Automatic alignment is experimental.
 
 ## For AI agents
 
-Add `--json` to any command to get a single JSON object, and run `tingbo schema` for every command and error code. EncoreCast is also an MCP server over stdio:
+Add `--json` to any command to get a single JSON object, and run `encorecast schema` for every command and error code. EncoreCast is also an MCP server over stdio:
 
 ```json
 {
   "mcpServers": {
     "encorecast": {
-      "command": "C:\\path\\to\\tingbo.exe",
+      "command": "C:\\path\\to\\encorecast.exe",
       "args": ["mcp"]
     }
   }
@@ -88,8 +89,8 @@ Have another speaker? Please open an issue with the model and what happened. Rem
 
 ## Good to know
 
-- The PC must be on and awake.
-- A larger buffer usually reduces dropouts: `tingbo buffer 5`. Starting and pausing then take longer.
+- The PC must be on and awake. While sound is playing on the speaker, EncoreCast stops the PC from going to sleep when idle; turn this off with `encorecast awake off`.
+- A larger buffer usually reduces dropouts: `encorecast buffer 5`. Starting and pausing then take longer.
 - Phone control uses unencrypted HTTP and its address works like a password. Use it only on a home network you trust, and never open its port to the internet.
 
 ## License

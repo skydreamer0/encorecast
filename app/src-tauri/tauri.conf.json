@@ -1,15 +1,15 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Tingbo",
+  "productName": "EncoreCast",
   "version": "0.3.0",
-  "identifier": "app.tingbo.tray",
+  "identifier": "app.encorecast.tray",
   "build": { "frontendDist": "../ui" },
   "app": {
     "withGlobalTauri": true,
     "windows": [
       {
         "label": "main",
-        "title": "聽播",
+        "title": "EncoreCast",
         "width": 360,
         "height": 600,
         "visible": false,

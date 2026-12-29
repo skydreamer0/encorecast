@@ -210,8 +210,8 @@ fn hear(source: &str, mic: &str, max: usize, window: usize) -> Result<(Vec<f32>,
         (Ok(a), Ok(b)) => Ok((a, b)),
         (Err(e), _) | (_, Err(e)) => Err(err(
             "audio_failed",
-            format!("無法錄音：{e}"),
-            "確認麥克風已連上，且 Windows 允許桌面應用程式使用麥克風",
+            t!("Could not record: {why}", why = e),
+            t!("Make sure the microphone is connected and Windows lets desktop apps use it"),
         )),
     }
 }
@@ -244,8 +244,8 @@ pub fn speaker(source: &str, mic: &str) -> Result<f64> {
     steady(&sent, &mic, 12 * RATE, (300.0, 10_500.0)).ok_or_else(|| {
         err(
             "not_heard",
-            "麥克風聽不清楚音響",
-            "把麥克風移近音響，確認正在播有節奏的音樂，再試一次",
+            t!("The microphone could not hear the speaker clearly"),
+            t!("Move the microphone closer to the speaker, play music with a clear beat, and try again"),
         )
     })
 }
@@ -260,8 +260,8 @@ pub fn output(source: &str, mic: &str, delay: f64) -> Result<f64> {
     steady(&sent, &mic, 8 * RATE, (delay, delay + 600.0)).ok_or_else(|| {
         err(
             "not_heard",
-            "麥克風聽不清楚這個輸出",
-            "把它的音量調大一點，或把麥克風移近，再試一次",
+            t!("The microphone could not hear this output clearly"),
+            t!("Turn this output up a little or move the microphone closer, then try again"),
         )
     })
 }
@@ -313,12 +313,12 @@ mod tests {
             "沒關係的聲音不能算數"
         );
     }
-    /// 真實裝置，只錄不播：TINGBO_FROM、TINGBO_MIC 填名稱。
+    /// 真實裝置，只錄不播：ENCORECAST_FROM、ENCORECAST_MIC 填名稱。
     #[test]
     #[ignore]
     fn room_trial() {
-        let from = audio::pick(Some(&std::env::var("TINGBO_FROM").unwrap())).unwrap();
-        let mic = audio::pick_mic(&std::env::var("TINGBO_MIC").unwrap()).unwrap();
+        let from = audio::pick(Some(&std::env::var("ENCORECAST_FROM").unwrap())).unwrap();
+        let mic = audio::pick_mic(&std::env::var("ENCORECAST_MIC").unwrap()).unwrap();
         println!("麥克風：{}", mic.name);
         let t = Instant::now();
         println!(
@@ -327,12 +327,12 @@ mod tests {
             t.elapsed().as_secs_f32()
         );
     }
-    /// 不用麥克風：直接比對來源與輸出的訊號，確認設定的延遲有做到。TINGBO_TO 填輸出名稱。
+    /// 不用麥克風：直接比對來源與輸出的訊號，確認設定的延遲有做到。ENCORECAST_TO 填輸出名稱。
     #[test]
     #[ignore]
     fn wire_trial() {
         let id = |k| audio::pick(Some(&std::env::var(k).unwrap())).unwrap().id;
-        let (from, to) = (id("TINGBO_FROM"), id("TINGBO_TO"));
+        let (from, to) = (id("ENCORECAST_FROM"), id("ENCORECAST_TO"));
         let t0 = audio::now() + 0.5;
         let sent = thread::spawn(move || record(&from, true, t0, 14).unwrap());
         let got = record(&to, true, t0, 14).unwrap();
@@ -348,8 +348,8 @@ mod tests {
     #[test]
     #[ignore]
     fn diag_trial() {
-        let from = audio::pick(Some(&std::env::var("TINGBO_FROM").unwrap())).unwrap();
-        let mic = audio::pick_mic(&std::env::var("TINGBO_MIC").unwrap()).unwrap();
+        let from = audio::pick(Some(&std::env::var("ENCORECAST_FROM").unwrap())).unwrap();
+        let mic = audio::pick_mic(&std::env::var("ENCORECAST_MIC").unwrap()).unwrap();
         let (a, b) = hear(&from.id, &mic.id, 9, 30).unwrap();
         let rms = |s: &[f32]| (s.iter().map(|x| x * x).sum::<f32>() / s.len() as f32).sqrt();
         println!("來源 {:.4} 麥克風 {:.5}", rms(&a), rms(&b));

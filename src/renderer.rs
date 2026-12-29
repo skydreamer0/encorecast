@@ -122,12 +122,17 @@ fn load_with(location: &str, timeout: Duration) -> Option<Renderer> {
 
 /// 接受描述檔網址、IP 或 IP:連接埠。
 pub fn open(addr: &str) -> Result<Renderer> {
-    let fix = "確認音響已開機、和電腦在同一個網路，再執行 `tingbo doctor`";
+    let fix = t!(
+        "Make sure the speaker is on and on the same network as this computer, then run `encorecast doctor`"
+    );
     if addr.starts_with("http://") {
         return load_with(addr, Duration::from_secs(5)).ok_or_else(|| {
             err(
                 "device_unreachable",
-                format!("{addr} 沒有回應或不是 DLNA 音響"),
+                t!(
+                    "{addr} did not respond or is not a DLNA speaker",
+                    addr = addr
+                ),
                 fix,
             )
         });
@@ -136,8 +141,8 @@ pub fn open(addr: &str) -> Result<Renderer> {
     if host.parse::<Ipv4Addr>().is_err() {
         return Err(err(
             "usage",
-            format!("看不懂的位址：{addr}"),
-            "輸入 IP（例如 192.0.2.10）或描述檔網址",
+            t!("Not a valid address: {addr}", addr = addr),
+            t!("Enter an IP such as 192.0.2.10, or a description URL"),
         ));
     }
     let urls: Vec<String> = if addr.contains(':') {
@@ -163,7 +168,7 @@ pub fn open(addr: &str) -> Result<Renderer> {
     found.into_iter().next().ok_or_else(|| {
         err(
             "device_unreachable",
-            format!("在 {addr} 找不到 DLNA 音響"),
+            t!("No DLNA speaker was found at {addr}", addr = addr),
             fix,
         )
     })
@@ -251,8 +256,8 @@ pub fn local_ip(host: &str) -> Result<IpAddr> {
         .map_err(|e| {
             err(
                 "device_unreachable",
-                format!("沒有到音響的網路路徑：{e}"),
-                "檢查電腦的網路連線",
+                t!("There is no network route to the speaker: {why}", why = e),
+                t!("Check this computer's network connection"),
             )
         })
 }
@@ -275,8 +280,11 @@ impl Renderer {
         let url = url.ok_or_else(|| {
             err(
                 "device_rejected",
-                format!("音響沒有提供 {action} 所需的服務"),
-                "這台音響不支援此功能",
+                t!(
+                    "The speaker does not offer the service {action} needs",
+                    action = action
+                ),
+                t!("This speaker does not support it"),
             )
         })?;
         let args: String = args
@@ -290,8 +298,8 @@ impl Renderer {
         let unreachable = |e: String| {
             err(
                 "device_unreachable",
-                format!("{action} 沒有回應：{e}"),
-                "確認音響已開機並連上網路",
+                t!("{action} got no response: {why}", action = action, why = e),
+                t!("Make sure the speaker is on and connected to the network"),
             )
         };
         let mut r = agent(Duration::from_secs(6))
@@ -326,12 +334,14 @@ impl Renderer {
             };
             return Err(err(
                 "device_rejected",
-                format!(
-                    "音響拒絕 {action}（HTTP {status}，UPnP {} {}）",
-                    g("errorCode"),
-                    g("errorDescription")
+                t!(
+                    "The speaker refused {action} (HTTP {status}, UPnP {code} {why})",
+                    action = action,
+                    status = status,
+                    code = g("errorCode"),
+                    why = g("errorDescription")
                 ),
-                "重試一次；仍失敗就重新啟動音響",
+                t!("Try again; if it still fails, restart the speaker"),
             ));
         }
         Ok(leaves)
@@ -362,8 +372,8 @@ impl Renderer {
         self.get(r, "CurrentVolume").parse().map_err(|_| {
             err(
                 "device_rejected",
-                "音響沒有回報音量",
-                "改用音響上的按鍵調整",
+                t!("The speaker did not report its volume"),
+                t!("Use the buttons on the speaker instead"),
             )
         })
     }
@@ -415,7 +425,7 @@ impl Renderer {
         let meta = format!(
             "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" \
              xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"><item id=\"1\" parentID=\"0\" restricted=\"0\">\
-             <dc:title>Tingbo</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class>\
+             <dc:title>EncoreCast</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class>\
              <res protocolInfo=\"{}\">{}</res></item></DIDL-Lite>",
             escape(protocol),
             escape(url)

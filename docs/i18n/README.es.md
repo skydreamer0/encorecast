@@ -4,13 +4,13 @@
 
 **Dale un bis a tu viejo altavoz de red.** EncoreCast envía por Wi-Fi el sonido de tu PC con Windows a un altavoz DLNA.
 
-> En desarrollo (0.3.0) y probado por ahora en un solo modelo de altavoz. El panel, los mensajes de la línea de comandos y las guías enlazadas solo están en chino tradicional. Los comandos conservan el nombre anterior del proyecto, `tingbo`.
+> En desarrollo (0.3.0) y probado por ahora en un solo modelo de altavoz. El panel y los mensajes de la línea de comandos están en inglés y chino tradicional; las guías enlazadas, por ahora, solo en chino tradicional.
 
 ## Por qué usarlo
 
 - **¿No aparece el altavoz?** Añádelo por su dirección IP.
 - **¿Conectado, pero sin sonido?** Prueba varios formatos y solo da la conexión por buena cuando el tiempo de reproducción del altavoz avanza de verdad.
-- **¿No sabes qué falla?** `tingbo doctor` revisa cada paso y propone una solución, sin cambiar tu configuración.
+- **¿No sabes qué falla?** `encorecast doctor` revisa cada paso y propone una solución, sin cambiar tu configuración.
 - **¿Se cortó la conexión?** Se recupera sola. Si reproduces otra cosa en el altavoz, EncoreCast le cede el paso.
 
 ## Qué necesitas
@@ -30,10 +30,10 @@ git clone https://github.com/skydreamer0/encorecast.git
 cd encorecast
 cargo build --release
 cargo build --release --manifest-path app/src-tauri/Cargo.toml
-Copy-Item app\src-tauri\target\release\Tingbo-Tray.exe target\release\
+Copy-Item app\src-tauri\target\release\EncoreCast-Tray.exe target\release\
 ```
 
-Deja `Tingbo-Tray.exe` y `tingbo.exe` en la misma carpeta. Abre `Tingbo-Tray.exe` para usar el panel de la barra de tareas, o utiliza los comandos siguientes.
+Deja `EncoreCast-Tray.exe` y `encorecast.exe` en la misma carpeta. Abre `EncoreCast-Tray.exe` para usar el panel de la barra de tareas, o utiliza los comandos siguientes.
 
 ## Uso
 
@@ -41,12 +41,12 @@ Sustituye la dirección y el nombre de la salida por los tuyos:
 
 ```powershell
 cd target\release
-.\tingbo devices
-.\tingbo add 192.0.2.10
-.\tingbo sources
-.\tingbo start --source "Realtek Digital Output" --volume 15
-.\tingbo doctor
-.\tingbo stop
+.\encorecast devices
+.\encorecast add 192.0.2.10
+.\encorecast sources
+.\encorecast start --source "Realtek Digital Output" --volume 15
+.\encorecast doctor
+.\encorecast stop
 ```
 
 - Si `devices` encuentra tu altavoz, puedes omitir `add`.
@@ -56,19 +56,20 @@ cd target\release
 ## Más funciones
 
 - **Panel de la barra de tareas:** carátula, controles de Spotify, volumen, temporizador de apagado y atajos. [Guía del panel](../../docs/panel.md)
-- **iPhone y Siri:** contrólalo desde una página web o un atajo. Desactivado de forma predeterminada. [Guía de Siri](../../docs/siri.md)
-- **Escenas:** llegar a casa, mañana, hora de dormir y salir, con horarios diarios. [Guía de escenas](../../docs/scenes.md)
+- **iPhone y Siri:** contrólalo desde una página web o un atajo. Desactivado de forma predeterminada. [Guía de Siri](../../docs/siri.md) Por ahora, el atajo de Siri ya preparado solo está en chino tradicional. La página para el móvil se ha rediseñado hace poco y aún no se ha comprobado en un iPhone real.
+- **Escenas:** llegar a casa, mañana, hora de dormir y salir. Se pueden programar por días de la semana y subir el volumen poco a poco para despertarte. [Guía de escenas](../../docs/scenes.md)
+- **Conexión automática:** se conecta cuando Spotify empieza a sonar y se desconecta tras 10 minutos de silencio. Desactivada de forma predeterminada. Es nueva y la desconexión automática aún no se ha confirmado con un altavoz real.
 - **Dos salidas a la vez:** usa un monitor o unos auriculares junto con el altavoz. La alineación automática es experimental.
 
 ## Para agentes de IA
 
-Añade `--json` a cualquier comando para obtener un único objeto JSON y ejecuta `tingbo schema` para ver todos los comandos y códigos de error. EncoreCast también es un servidor MCP por stdio:
+Añade `--json` a cualquier comando para obtener un único objeto JSON y ejecuta `encorecast schema` para ver todos los comandos y códigos de error. EncoreCast también es un servidor MCP por stdio:
 
 ```json
 {
   "mcpServers": {
     "encorecast": {
-      "command": "C:\\path\\to\\tingbo.exe",
+      "command": "C:\\path\\to\\encorecast.exe",
       "args": ["mcp"]
     }
   }
@@ -88,8 +89,8 @@ Todos los detalles están en [AGENTS.md](../../AGENTS.md).
 
 ## Conviene saber
 
-- El PC debe estar encendido y sin suspender.
-- Un búfer mayor suele reducir los cortes: `tingbo buffer 5`. A cambio, iniciar y pausar tarda más.
+- El PC debe estar encendido y sin suspender. Mientras suena algo en el altavoz, EncoreCast evita que el PC se suspenda por inactividad; se desactiva con `encorecast awake off`.
+- Un búfer mayor suele reducir los cortes: `encorecast buffer 5`. A cambio, iniciar y pausar tarda más.
 - El control desde el teléfono usa HTTP sin cifrar y su dirección equivale a una contraseña. Úsalo solo en una red doméstica de confianza y nunca abras su puerto a internet.
 
 ## Licencia

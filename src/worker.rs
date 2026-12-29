@@ -1,9 +1,13 @@
 //! 背景轉送：啟動引擎、試出能播的格式、監看並自動重連。
 use crate::{
     audio::{self, Endpoint},
+    auto,
+    awake::{self, Awake},
     engine::{self, Engine, Format},
     error::{Error, Result, err},
+    fade,
     mirror::Mirror,
+    net,
     renderer::{self, Renderer},
     store::{self, Config, State},
 };
@@ -60,6 +64,13 @@ impl Drop for VolumeLock {
     }
 }
 
+/// 正常結束的原因。
+enum End {
+    Asked,
+    /// 安靜太久，自動斷開。
+    Quiet,
+}
+
 pub fn run(job: &Job) -> Result<()> {
     // `status` 會短暫拿一下鎖來判斷，所以多試幾次。
     let mut lock = store::try_lock()?;
@@ -76,18 +87,31 @@ pub fn run(job: &Job) -> Result<()> {
         ..Default::default()
     };
     let r = forward(job, &mut st);
+    st.awake = false;
+    st.fading_to = None;
     match &r {
-        Ok(()) => st.phase = "stopped".into(),
+        Ok(end) => {
+            st.phase = "stopped".into();
+            match end {
+                End::Asked => auto::hold_until_quiet(),
+                End::Quiet => auto::release(),
+            }
+        }
         Err(e) => {
+            if e.code == "taken_over" {
+                auto::hold_until_quiet();
+            } else {
+                auto::retry_later();
+            }
             st.phase = "failed".into();
             st.error = Some(e.clone());
         }
     }
     st.save()?;
-    r
+    r.map(drop)
 }
 
-fn forward(job: &Job, st: &mut State) -> Result<()> {
+fn forward(job: &Job, st: &mut State) -> Result<End> {
     let r = renderer::open(&job.location)?;
     let src = audio::pick(Some(&job.source))?;
     (st.device, st.device_id, st.source) = (r.name.clone(), r.id.clone(), src.name.clone());
@@ -111,6 +135,7 @@ fn forward(job: &Job, st: &mut State) -> Result<()> {
     if let Some(v) = job.volume {
         r.set_volume(v)?;
     }
+    let _undo = fade::begin(&r)?;
     let lock = VolumeLock { ep, before };
     lock.hold();
 
@@ -119,7 +144,7 @@ fn forward(job: &Job, st: &mut State) -> Result<()> {
     let mut last_err = None;
     for f in engine::order(&sink, last.as_deref(), Some(&job.format)) {
         if stop_requested() {
-            return Ok(());
+            return Ok(End::Asked);
         }
         match try_play(&r, &engine::url(ip, job.port, f), f, st.buffer) {
             Ok(v) => {
@@ -135,8 +160,8 @@ fn forward(job: &Job, st: &mut State) -> Result<()> {
         return Err(last_err.unwrap_or_else(|| {
             err(
                 "usage",
-                format!("沒有 {} 這種格式", job.format),
-                "用 --format auto",
+                t!("There is no format called {name}", name = job.format),
+                t!("Use --format auto"),
             )
         }));
     };
@@ -147,7 +172,7 @@ fn forward(job: &Job, st: &mut State) -> Result<()> {
     }
     st.save()?;
     let url = engine::url(ip, job.port, f);
-    let mirror = Mirror::start(&src.id);
+    let mirror = Mirror::start(&src.id, fade::load().map_or(100, |f| f.percent()));
     let out = watch(&r, &url, f, &mut eng, &lock, &mirror, st);
     drop(mirror);
     // 音響已被別人接手時不要去停它。
@@ -181,8 +206,8 @@ fn try_play(r: &Renderer, url: &str, f: &Format, buffer: u32) -> Result<bool> {
     }
     Err(err(
         "playback_stalled",
-        format!("用 {} 格式播放時，時間沒有前進", f.name),
-        "執行 `tingbo doctor` 檢查防火牆與格式",
+        t!("Playing as {name}, the time did not move", name = f.name),
+        t!("Run `encorecast doctor` to check the firewall and formats"),
     ))
 }
 
@@ -194,21 +219,26 @@ fn watch(
     lock: &VolumeLock,
     mirror: &Mirror,
     st: &mut State,
-) -> Result<()> {
+) -> Result<End> {
+    let net = net::Watch::start(r.host());
     let (mut moved, mut heard, mut polled) = (Instant::now(), Instant::now(), Instant::now());
     let mut last_time = None;
+    // 不管怎麼離開這個函式，都會解除。
+    let mut awake = Awake::default();
     // 起點（時刻、音響播放秒數）、已結算的損失。
     let (mut base, mut settled) = (None, 0);
     loop {
         thread::sleep(TICK);
         if stop_requested() {
-            return Ok(());
+            return Ok(End::Asked);
         }
         if time_up() {
+            fade::forget()?;
+            st.fading_to = None;
             fade_out(r, mirror);
             if stop_requested() || time_up() {
                 stop_at(None)?;
-                return Ok(());
+                return Ok(End::Asked);
             }
         }
         if track_over() {
@@ -219,32 +249,40 @@ fn watch(
                 thread::sleep(TICK);
             }
             stop_at(None)?;
-            return Ok(());
+            return Ok(End::Asked);
         }
         if !eng.alive() {
             return Err(err(
                 "engine_failed",
-                "聲音引擎中途結束",
-                format!("查看 {}", store::path("engine.log").display()),
+                t!("The audio engine quit while playing"),
+                t!("See {file}", file = store::path("engine.log").display()),
             ));
         }
         lock.hold();
         if lock.ep.peak().is_ok_and(|p| p > 0.0001) {
             heard = Instant::now();
         }
-        if polled.elapsed() < Duration::from_secs(2) {
+        if polled.elapsed() < Duration::from_secs(fade::POLL) {
             continue;
         }
         polled = Instant::now();
         st.outputs = mirror.status();
+        st.network = net.state().into();
+        awake.set(heard.elapsed() < awake::GRACE && awake::enabled());
+        st.awake = awake.held();
+        if auto::idle_limit().is_some_and(|limit| heard.elapsed() > limit) {
+            return Ok(End::Quiet);
+        }
         st.source_silent = heard.elapsed() > Duration::from_secs(5);
         let problem: Option<Error> = match (r.position(), r.transport()) {
             (Ok(p), Ok(t)) => {
                 if !p.uri.is_empty() && !p.uri.contains("/stream/swyh.") {
+                    // 已經是別人在播，音量也不要動。
+                    fade::forget()?;
                     return Err(err(
                         "taken_over",
-                        "音響改播其他來源，已停止轉送",
-                        "要搶回來就再執行一次 `tingbo start`",
+                        t!("The speaker switched to another source, so streaming stopped"),
+                        t!("To take it back, run `encorecast start` again"),
                     ));
                 }
                 if p.time != last_time {
@@ -261,8 +299,13 @@ fn watch(
                 st.position = p.text;
                 let stalled = st.verified && moved.elapsed() > Duration::from_secs(10);
                 let ended = matches!(t.as_str(), "STOPPED" | "NO_MEDIA_PRESENT");
-                (stalled || ended)
-                    .then(|| err("playback_stalled", "播放中斷", "執行 `tingbo doctor`"))
+                (stalled || ended).then(|| {
+                    err(
+                        "playback_stalled",
+                        t!("Playback was interrupted"),
+                        t!("Run `encorecast doctor`"),
+                    )
+                })
             }
             (Err(e), _) | (_, Err(e)) => Some(e),
         };
@@ -283,7 +326,7 @@ fn watch(
                 let end = Instant::now() + Duration::from_secs(2 << n);
                 while Instant::now() < end {
                     if stop_requested() {
-                        return Ok(());
+                        return Ok(End::Asked);
                     }
                     thread::sleep(TICK);
                 }
@@ -295,6 +338,14 @@ fn watch(
             st.reconnects += 1;
             (moved, last_time) = (Instant::now(), None);
         }
+        // 走到這裡才確定音響還在播我們的聲音，不會動到別人的音量。
+        let fade = fade::step(r);
+        st.fading_to = fade.as_ref().map(fade::Fade::target);
+        let now = mirror.fade.load(Relaxed);
+        // 放棄漸強時，一起播放的輸出也慢慢回到原本的大小。
+        mirror
+            .fade
+            .store(fade.map_or(100.min(now + 10), |f| f.percent()), Relaxed);
         st.save()?;
     }
 }
@@ -347,11 +398,12 @@ fn time_up() -> bool {
 fn fade_out(r: &Renderer, mirror: &Mirror) {
     let Ok(v) = r.volume() else { return };
     let mut last = v;
+    let along = mirror.fade.load(Relaxed);
     for i in (0..10).rev() {
         if stop_requested() || !time_up() {
             break;
         }
-        mirror.fade.store(i * 10, Relaxed);
+        mirror.fade.store(along * i / 10, Relaxed);
         last = v * i / 10;
         let _ = r.set_volume(last);
         thread::sleep(FADE_STEP);
@@ -362,7 +414,7 @@ fn fade_out(r: &Renderer, mirror: &Mirror) {
         let _ = r.set_volume(v);
         return;
     }
-    mirror.fade.store(100, Relaxed);
+    mirror.fade.store(along, Relaxed);
     if r.volume().is_ok_and(|now| now != last) {
         // 漸弱途中有人改了音量或換了場景，以對方的為準。
         return;

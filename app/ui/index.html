@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="en" class="loading">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>聽播</title>
-  <link rel="stylesheet" href="dial.css">
+  <title>EncoreCast</title>
+  <link rel="stylesheet" href="shared.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -28,121 +28,147 @@
   <main id="home">
     <div class="cover"><img id="cover" alt="" hidden></div>
     <div class="song">
-      <h1 id="title">聽播</h1>
+      <h1 id="title">EncoreCast</h1>
       <p id="artist"></p>
     </div>
     <section id="problem" role="alert" hidden>
       <strong id="problem-what"></strong>
       <p id="problem-fix"></p>
     </section>
+    <button id="weak" type="button" data-open="steady" hidden><span id="weak-what"></span><small>What to do</small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
     <div class="keys">
-      <button id="prev" type="button" class="icon" aria-label="上一首"><svg aria-hidden="true"><use href="#i-prev"/></svg></button>
-      <button id="toggle" type="button" class="main" aria-label="播放"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
-      <button id="next" type="button" class="icon" aria-label="下一首"><svg aria-hidden="true"><use href="#i-next"/></svg></button>
+      <button id="prev" type="button" class="icon" aria-label="Previous song"><svg aria-hidden="true"><use href="#i-prev"/></svg></button>
+      <button id="toggle" type="button" class="main" aria-label="Play"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+      <button id="next" type="button" class="icon" aria-label="Next song"><svg aria-hidden="true"><use href="#i-next"/></svg></button>
     </div>
     <div class="vol">
       <svg aria-hidden="true"><use href="#i-volume"/></svg>
-      <input class="main-volume" type="range" min="0" max="100" step="1" aria-label="音響音量" disabled>
+      <input class="main-volume" type="range" min="0" max="100" step="1" aria-label="Speaker volume" disabled>
       <output class="main-level">–</output>
     </div>
     <footer>
       <button id="open-where" type="button" class="where">
         <svg aria-hidden="true"><use href="#i-speaker"/></svg>
-        <span><b id="name">–</b><small id="state" role="status">正在讀取</small></span>
+        <span><b id="name">–</b><small id="state" role="status">Loading</small></span>
         <svg class="small" aria-hidden="true"><use href="#i-up"/></svg>
       </button>
-      <button id="open-moon" type="button" class="icon" aria-label="場景與睡眠定時"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
-      <button id="open-settings" type="button" class="icon" aria-label="設定"><svg aria-hidden="true"><use href="#i-set"/></svg></button>
+      <button id="open-moon" type="button" class="icon" aria-label="Scenes and sleep timer"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
+      <button id="open-settings" type="button" class="icon" aria-label="Settings"><svg aria-hidden="true"><use href="#i-set"/></svg></button>
     </footer>
   </main>
 
   <section id="where" class="sheet" aria-labelledby="where-title" hidden>
-    <div class="top"><button type="button" class="back icon" aria-label="返回"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="where-title">在哪裡播放</h2></div>
-    <div id="devices" role="group" aria-label="網路音響"></div>
-    <div id="also" role="group" aria-label="同時從電腦播放"></div>
+    <div class="top"><button type="button" class="back icon" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="where-title">Where to play</h2></div>
+    <div id="devices" role="group" aria-label="Network speakers"></div>
+    <div id="also" role="group" aria-label="Also play on this computer"></div>
     <p id="where-error" class="note bad" role="alert"></p>
     <details id="add-box">
-      <summary>加入音響</summary>
+      <summary>Add a speaker</summary>
       <form id="add">
-        <input id="address" type="text" inputmode="decimal" placeholder="音響的 IP" aria-label="音響的 IP" autocomplete="off" spellcheck="false">
-        <button type="submit" class="plain">加入</button>
+        <input id="address" type="text" inputmode="decimal" placeholder="Speaker IP" aria-label="Speaker IP" autocomplete="off" spellcheck="false">
+        <button type="submit" class="plain">Add</button>
       </form>
       <p id="add-error" class="note bad" role="alert"></p>
     </details>
-    <button id="stop" type="button" class="plain end">停止送到音響</button>
+    <button id="stop" type="button" class="plain end">Stop sending to the speaker</button>
   </section>
 
   <section id="moon" class="sheet" aria-labelledby="moon-title" hidden>
-    <div class="top"><button type="button" class="back icon" aria-label="返回"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="moon-title">場景</h2></div>
-    <div id="scenes" role="group" aria-label="場景"></div>
-    <h3>睡眠定時</h3>
-    <div id="sleep" class="chips" role="group" aria-label="睡眠定時"></div>
+    <div class="top"><button type="button" class="back icon" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="moon-title">Scenes</h2></div>
+    <div id="scenes" role="group" aria-label="Scenes"></div>
+    <h3>Sleep timer</h3>
+    <div id="sleep" class="chips" role="group" aria-label="Sleep timer"></div>
     <p id="sleep-note" class="note" role="status"></p>
-    <button type="button" class="plain end" data-open="scene">場景設定</button>
+    <button type="button" class="plain end" data-open="scene">Scene settings</button>
   </section>
 
   <section id="settings" class="sheet" aria-labelledby="settings-title" hidden>
-    <div class="top"><button type="button" class="back icon" aria-label="返回"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="settings-title">設定</h2></div>
+    <div class="top"><button type="button" class="back icon" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="settings-title">Settings</h2></div>
     <div class="rows">
-      <button type="button" class="row" data-open="source"><span>聲音來源</span><small id="source-name"></small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
-      <button type="button" class="row" data-open="steady"><span>斷音時</span><small id="buffer-name"></small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
-      <button type="button" class="row" data-open="sync"><span>螢幕與音響對齊</span><small></small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
-      <button type="button" class="row" data-open="phone"><span>iPhone 控制</span><small></small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
-      <button type="button" class="row" data-open="doctor"><span>沒聲音？</span><small></small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
-      <label class="row"><span>快捷鍵</span><input id="hotkeys" type="checkbox" role="switch" class="switch"></label>
+      <button type="button" class="row" data-open="source"><span>Sound source</span><small id="source-name"></small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
+      <button type="button" class="row" data-open="auto"><span>Auto-connect</span><small id="auto-name"></small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
+      <button type="button" class="row" data-open="steady"><span>If sound drops out</span><small id="buffer-name"></small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
+      <button type="button" class="row" data-open="sync"><span>Align with the speaker</span><small></small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
+      <button type="button" class="row" data-open="phone"><span>iPhone control</span><small></small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
+      <button type="button" class="row" data-open="doctor"><span>No sound?</span><small></small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
+      <button type="button" class="row" data-open="language"><span>Language</span><small id="language-name"></small><svg class="small" aria-hidden="true"><use href="#i-go"/></svg></button>
+      <label class="row"><span>Keep the computer awake<small>While playing. The screen can still turn off</small></span><input id="awake" type="checkbox" role="switch" class="switch"></label>
+      <label class="row"><span>Shortcut keys</span><input id="hotkeys" type="checkbox" role="switch" class="switch"></label>
     </div>
     <dl id="keys-help">
-      <dt>播放／暫停</dt><dd>Ctrl + Alt + P</dd>
-      <dt>大聲、小聲</dt><dd>Ctrl + Alt + ↑ ↓</dd>
+      <dt>Play or pause</dt><dd>Ctrl + Alt + P</dd>
+      <dt>Louder, quieter</dt><dd>Ctrl + Alt + ↑ ↓</dd>
     </dl>
+    <p id="awake-note" class="note bad" role="alert"></p>
     <p id="hotkeys-note" class="note bad" role="alert"></p>
   </section>
 
   <section id="source" class="sheet" aria-labelledby="source-title" hidden>
-    <div class="top"><button type="button" class="back icon" aria-label="返回"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="source-title">聲音來源</h2></div>
-    <div id="sources" role="group" aria-label="聲音來源"></div>
+    <div class="top"><button type="button" class="back icon" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="source-title">Sound source</h2></div>
+    <div id="sources" role="group" aria-label="Sound source"></div>
     <p id="source-note" class="note"></p>
   </section>
 
+  <section id="auto" class="sheet" aria-labelledby="auto-title" hidden>
+    <div class="top"><button type="button" class="back icon" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="auto-title">Auto-connect</h2></div>
+    <div class="rows">
+      <label class="row"><span>Connect when music starts<small>No need to open this panel and press play</small></span><input id="auto-on" type="checkbox" role="switch" class="switch"></label>
+      <label class="row"><span>Count other apps too<small>When off, only Spotify counts</small></span><input id="auto-any" type="checkbox" role="switch" class="switch"></label>
+    </div>
+    <h3>Disconnect after silence of</h3>
+    <div id="auto-idle" class="chips" role="group" aria-label="Disconnect after silence of"></div>
+    <p id="auto-error" class="note bad" role="alert"></p>
+    <p id="auto-note" class="note end"></p>
+  </section>
+
   <section id="steady" class="sheet" aria-labelledby="steady-title" hidden>
-    <div class="top"><button type="button" class="back icon" aria-label="返回"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="steady-title">斷音時</h2></div>
+    <div class="top"><button type="button" class="back icon" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="steady-title">If sound drops out</h2></div>
+    <p id="net" class="lead" role="status"></p>
     <p id="lost" class="lead"></p>
-    <div id="buffers" role="group" aria-label="緩衝"></div>
+    <div id="buffers" role="group" aria-label="Buffer"></div>
     <p id="buffer-note" class="note" role="status"></p>
-    <p class="note end">音響先存幾秒聲音，Wi-Fi 短暫卡住時就不會停。一直斷音的話，把音響移近路由器更有效。</p>
+    <p class="note end">The speaker stores a few seconds of sound, so a short Wi-Fi hiccup does not stop it. If sound keeps dropping out, moving the speaker closer to the router helps more.</p>
   </section>
 
   <section id="sync" class="sheet" aria-labelledby="sync-title" hidden>
-    <div class="top"><button type="button" class="back icon" aria-label="返回"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="sync-title">螢幕與音響對齊</h2></div>
-    <p id="sync-empty" class="note">先到「在哪裡播放」打開螢幕或耳機，再回來對齊。</p>
-    <label id="mic-row" class="mic">麥克風<select id="mic"></select></label>
+    <div class="top"><button type="button" class="back icon" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="sync-title">Align with the speaker</h2></div>
+    <p id="sync-empty" class="note">Turn on a monitor or headphones under “Where to play” first, then come back to align.</p>
+    <label id="mic-row" class="mic">Microphone<select id="mic"></select></label>
     <div id="outputs"></div>
     <p id="output-error" class="note bad" role="alert"></p>
-    <p class="note end">自動對齊會錄音約 35 秒，不存檔。麥克風放在音響和螢幕中間。看影片時請關掉同時播放。</p>
+    <p class="note end">Automatic alignment records for about 35 seconds and saves nothing. Put the microphone between the speaker and the monitor. When you watch videos, turn off playing on both.</p>
   </section>
 
   <section id="scene" class="sheet" aria-labelledby="scene-title" hidden>
-    <div class="top"><button type="button" class="back icon" aria-label="返回"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="scene-title">場景設定</h2></div>
+    <div class="top"><button type="button" class="back icon" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="scene-title">Scene settings</h2></div>
     <div id="scene-list"></div>
     <p id="scene-error" class="note bad" role="alert"></p>
-    <p class="note end">定時要電腦開著，而且聽播有在執行。想要一到家就播，請到「iPhone 控制」。</p>
+    <p class="note end">Scheduled times need the computer on and EncoreCast running. To play when you get home, see “iPhone control”.</p>
+  </section>
+
+  <section id="language" class="sheet" aria-labelledby="language-title" hidden>
+    <div class="top"><button type="button" class="back icon" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="language-title">Language</h2></div>
+    <div id="languages" role="group" aria-label="Language"></div>
+    <p id="language-error" class="note bad" role="alert"></p>
   </section>
 
   <section id="doctor" class="sheet" aria-labelledby="doctor-title" hidden>
-    <div class="top"><button type="button" class="back icon" aria-label="返回"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="doctor-title">為什麼沒聲音</h2></div>
+    <div class="top"><button type="button" class="back icon" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="doctor-title">Why there is no sound</h2></div>
     <p id="doctor-state" class="lead" role="status"></p>
     <ul id="checks"></ul>
-    <button id="recheck" type="button" class="plain end">再檢查一次</button>
+    <button id="recheck" type="button" class="plain end">Check again</button>
   </section>
 
   <section id="phone" class="sheet" aria-labelledby="phone-title" hidden>
-    <div class="top"><button type="button" class="back icon" aria-label="返回"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="phone-title">用 iPhone 控制</h2></div>
-    <svg id="qr" role="img" aria-label="手機控制網址的 QR code"></svg>
+    <div class="top"><button type="button" class="back icon" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="phone-title">Control from iPhone</h2></div>
+    <svg id="qr" role="img" aria-label="QR code of the phone control address"></svg>
     <p id="phone-state" class="lead" role="status"></p>
-    <p class="note">iPhone 要連同一個 Wi-Fi。頁面裡可以設定一到家就播音樂。有這個網址的人都能控制音響，不要傳給別人。</p>
-    <button id="phone-off" type="button" class="plain end">關閉手機控制</button>
+    <p class="note">Connect the iPhone to the same Wi-Fi. The page also shows how to play music when you get home. Anyone with this address can control the speaker, so do not share it.</p>
+    <button id="phone-off" type="button" class="plain end">Turn off phone control</button>
   </section>
 
-  <script src="app.js"></script>
+  <script src="volume.js"></script>
+  <script src="i18n.js"></script>
+  <script src="boot.js"></script>
 </body>
 </html>

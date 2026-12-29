@@ -8,12 +8,14 @@ use std::{
 };
 
 const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-const GUIDE: &str = "把這台 Windows 電腦的聲音送到網路音響。直接用 start 播放；找不到音響用 devices，再用 add 加入 IP。\
-沒聲音時用 doctor，先處理 first_problem。音量一次調高超過 15 之前，先問使用者。";
+/// 工具說明是給 AI 看的，只用英文；工具的結果與錯誤照使用者的語言。
+const GUIDE: &str = "Sends this Windows PC's sound to a network speaker. Use start to play; if no speaker is known, use devices, then add with an IP. \
+If there is no sound, use doctor and deal with first_problem first. Ask the user before raising the volume by more than 15 at once.";
 
 fn tools() -> Value {
-    let dev = json!({"type": "string", "description": "音響名稱、id 或 IP；省略時用上次那台"});
-    let vol = json!({"type": "integer", "minimum": 0, "maximum": 100, "description": "音響音量"});
+    let dev = json!({"type": "string", "description": "Speaker name, id or IP; defaults to the last one used"});
+    let vol =
+        json!({"type": "integer", "minimum": 0, "maximum": 100, "description": "Speaker volume"});
     let tool = |name: &str, about: &str, props: Value, need: &[&str], read: bool| {
         json!({
             "name": name, "description": about,
@@ -24,117 +26,144 @@ fn tools() -> Value {
     json!([
         tool(
             "status",
-            "目前是否在播放、哪台音響、是否真的有聲音",
+            "Whether it is playing, on which speaker, and whether there is really sound; network says whether the speaker or the computer has an unstable connection",
             json!({}),
             &[],
             true
         ),
         tool(
             "start",
-            "開始把電腦的聲音送到音響；確認播放後才回覆，最長約 75 秒。會取代音響目前播放的內容",
-            json!({"device": dev, "source": {"type": "string", "description": "sources 列出的名稱；省略時用上次的"}, "volume": vol}),
+            "Start sending the computer's sound to the speaker. Replies once playback is confirmed, up to about 75 seconds. Replaces whatever the speaker is playing",
+            json!({"device": dev, "source": {"type": "string", "description": "A name listed by sources; defaults to the last one used"}, "volume": vol}),
             &[],
             false
         ),
-        tool("stop", "停止播放", json!({}), &[], false),
+        tool("stop", "Stop playing", json!({}), &[], false),
         tool(
             "get_volume",
-            "讀取音響音量",
+            "Read the speaker volume",
             json!({"device": dev}),
             &[],
             true
         ),
         tool(
             "set_volume",
-            "設定音響音量；一次調高超過 15 之前先問使用者",
+            "Set the speaker volume. Ask the user before raising it by more than 15 at once",
             json!({"level": vol, "device": dev}),
             &["level"],
             false
         ),
         tool(
             "scenes",
-            "列出場景：回家、早晨、睡前、出門，含音量、播多久、每天幾點自動執行",
+            "List the scenes (home, morning, bedtime, leaving): volume, minutes until it stops (0 = never), fade_in minutes (0 = off), and the time (at) and days it runs by itself",
             json!({}),
             &[],
             true
         ),
         tool(
             "run_scene",
-            "執行場景：連接音響、設定音量，並讓 Spotify 接著播；停止類場景會停止並暫停音樂",
-            json!({"scene": {"type": "string", "description": "scenes 列出的名稱或 id"}}),
+            "Run a scene: connect the speaker, set the volume and resume Spotify. The leaving scene stops and pauses the music",
+            json!({"scene": {"type": "string", "description": "A name or id listed by scenes"}}),
+            &["scene"],
+            false
+        ),
+        tool(
+            "set_scene",
+            "Change a scene; omitted settings stay as they are, and nothing plays now. Ask the user before raising the volume by more than 15 over the scene's current value, since a scheduled scene plays with nobody at the computer",
+            json!({"scene": {"type": "string", "description": "A name or id listed by scenes"}, "volume": vol,
+                "minutes": {"type": "integer", "minimum": 0, "maximum": 600, "description": "Stop after this many minutes; 0 means never"},
+                "at": {"type": "string", "description": "24-hour local time to run by itself, such as 07:30, or off"},
+                "days": {"type": "string", "description": "Days to run at that time: daily, weekdays, weekends, or a list such as mon,wed,fri"},
+                "fade_in": {"type": "integer", "minimum": 0, "maximum": 60, "description": "Rise from quiet to the scene volume over this many minutes; 0 turns it off"}}),
             &["scene"],
             false
         ),
         tool(
             "outputs",
-            "列出可以和音響同時出聲的電腦輸出（螢幕、耳機），含音量與延遲",
+            "List computer outputs (monitor, headphones) that can play together with the speaker, with volume and delay",
             json!({}),
             &[],
             true
         ),
         tool(
             "set_output",
-            "開關或調整同時出聲的電腦輸出，播放中立即生效；比音響早出聲就把 delay 調大",
-            json!({"output": {"type": "string", "description": "outputs 列出的名稱或 id"},
+            "Switch or adjust a computer output that plays together with the speaker; takes effect at once. Raise delay if it is ahead of the speaker",
+            json!({"output": {"type": "string", "description": "A name or id listed by outputs"},
                 "state": {"type": "string", "enum": ["on", "off"]}, "volume": vol,
-                "delay": {"type": "integer", "minimum": 100, "maximum": 10000, "description": "延遲毫秒數"}}),
+                "delay": {"type": "integer", "minimum": 100, "maximum": 10000, "description": "Delay in milliseconds"}}),
             &["output"],
             false
         ),
         tool(
             "align_output",
-            "用麥克風自動對齊電腦輸出與音響，約 35 秒；會錄音（不存檔），該輸出會出聲約 10 秒。執行前先問使用者",
-            json!({"output": {"type": "string", "description": "outputs 列出的名稱或 id"},
-                "mic": {"type": "string", "description": "outputs 的 mics 其中一個；省略時用上次的"}}),
+            "Align a computer output with the speaker by microphone, about 35 seconds. It records (nothing is saved) and that output plays for about 10 seconds. Ask the user first",
+            json!({"output": {"type": "string", "description": "A name or id listed by outputs"},
+                "mic": {"type": "string", "description": "One of the mics listed by outputs; defaults to the last one used"}}),
             &["output"],
             false
         ),
         tool(
             "now_playing",
-            "Spotify 正在播的歌名、歌手，以及是否播放中",
+            "The current Spotify song and artist, and whether it is playing",
             json!({}),
             &[],
             true
         ),
         tool(
             "control_music",
-            "控制 Spotify；音響會慢幾秒才跟上",
+            "Control Spotify; the speaker follows a few seconds later",
             json!({"action": {"type": "string", "enum": ["play", "pause", "next", "previous"]}}),
             &["action"],
             false
         ),
         tool(
             "sleep_timer",
-            "睡眠定時：分鐘數（1–600）、track（播完這首就停）或 off；省略時只查看",
-            json!({"after": {"type": "string", "description": "例如 30、track、off"}}),
+            "Sleep timer: minutes (1–600), track (stop after this song) or off; only reads it if omitted",
+            json!({"after": {"type": "string", "description": "For example 30, track or off"}}),
             &[],
             false
         ),
         tool(
             "set_buffer",
-            "音響常斷音時把緩衝調長；代價是播放與暫停慢這麼多秒。播放中會重新連接一次，先問使用者。省略時只查看",
+            "Raise the buffer if the speaker often drops out; play and pause then lag by as many seconds. Reconnects once if playing, so ask the user first. Only reads it if omitted",
             json!({"seconds": {"type": "string", "enum": crate::engine::BUFFERS}}),
             &[],
             false
         ),
-        tool("devices", "搜尋並列出音響", json!({}), &[], true),
+        tool(
+            "auto_connect",
+            "Auto-connect: stream when Spotify starts and disconnect after some silence. Never connects between 23:00 and 07:00. Only reads it if no argument is given",
+            json!({"state": {"type": "string", "enum": ["on", "off"]},
+                "idle": {"type": "integer", "minimum": 1, "maximum": 240, "description": "Disconnect after this many quiet minutes"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Highest volume when auto-connecting"},
+                "trigger": {"type": "string", "enum": ["spotify", "any"], "description": "any counts every sound"}}),
+            &[],
+            false
+        ),
+        tool(
+            "devices",
+            "Search for speakers and list them",
+            json!({}),
+            &[],
+            true
+        ),
         tool(
             "add",
-            "用 IP 加入搜尋不到的音響",
-            json!({"address": {"type": "string", "description": "音響的 IP"}}),
+            "Add a speaker the search cannot find, by IP",
+            json!({"address": {"type": "string", "description": "The speaker's IP"}}),
             &["address"],
             false
         ),
         tool(
             "sources",
-            "列出可以擷取的電腦音訊輸出",
+            "List the computer audio outputs that can be captured",
             json!({}),
             &[],
             true
         ),
         tool(
             "doctor",
-            "逐項檢查為什麼沒聲音；只檢查，不修改設定",
+            "Check each step to find out why there is no sound; never changes any setting",
             json!({"device": dev}),
             &[],
             true
@@ -166,9 +195,11 @@ fn args(name: &str, input: &Value) -> Option<Vec<String>> {
         "now_playing" => vec!["music".into(), "status".into()],
         "control_music" => vec!["music".into()],
         "set_buffer" => vec!["buffer".into()],
+        "auto_connect" => vec!["auto".into()],
         "sleep_timer" => vec!["sleep".into()],
         "align_output" => vec!["output".into(), "align".into()],
         "set_output" => vec!["output".into(), "set".into()],
+        "set_scene" => vec!["scene".into(), "set".into()],
         "run_scene" => vec!["scene".into(), "run".into()],
         _ => vec![
             name.trim_start_matches("get_")
@@ -187,7 +218,7 @@ fn args(name: &str, input: &Value) -> Option<Vec<String>> {
             "level" | "address" | "scene" | "output" | "action" | "after" | "seconds" => {
                 last.extend(["--".to_string(), v])
             }
-            _ => out.push(format!("--{k}={v}")),
+            _ => out.push(format!("--{}={v}", k.replace('_', "-"))),
         }
     }
     out.extend(last);
@@ -200,8 +231,8 @@ fn call(params: &Value) -> Value {
         Some(a) => invoke(&a),
         None => Err(err(
             "usage",
-            format!("工具或參數不正確：{name}"),
-            "用 tools/list 查看參數",
+            format!("Wrong tool or argument: {name}"),
+            "See tools/list for the arguments",
         )),
     };
     let failed = r.is_err();
@@ -218,13 +249,13 @@ fn answer(m: &Value) -> Result<Value, (i32, String)> {
                 .filter(|v| VERSIONS.contains(v));
             Ok(json!({
                 "protocolVersion": v.unwrap_or(VERSIONS[0]), "capabilities": {"tools": {}},
-                "serverInfo": {"name": "tingbo", "version": env!("CARGO_PKG_VERSION")}, "instructions": GUIDE,
+                "serverInfo": {"name": "encorecast", "version": env!("CARGO_PKG_VERSION")}, "instructions": GUIDE,
             }))
         }
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({"tools": tools()})),
         "tools/call" => Ok(call(p)),
-        x => Err((-32601, format!("不支援 {x}"))),
+        x => Err((-32601, format!("Not supported: {x}"))),
     }
 }
 
@@ -242,7 +273,7 @@ pub fn serve() {
         let Ok(m) = serde_json::from_str::<Value>(&line) else {
             send(
                 &out,
-                json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "不是 JSON"}}),
+                json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "Not JSON"}}),
             );
             continue;
         };
@@ -277,11 +308,17 @@ mod tests {
             args("add", &json!({"address": "--help"})).unwrap(),
             ["add", "--", "--help"]
         );
+        assert_eq!(
+            args("set_scene", &json!({"scene": "--json", "fade_in": 5})).unwrap(),
+            ["scene", "set", "--fade-in=5", "--", "--json"]
+        );
         for (n, a) in [
             ("__worker", json!({})),
             ("remote", json!({})),
             ("start", json!({"port": 1})),
             ("set_volume", json!({})),
+            ("set_scene", json!({"volume": 5})),
+            ("set_scene", json!({"scene": "home", "last_day": ""})),
             ("set_volume", json!({"level": -1})),
         ] {
             assert!(args(n, &a).is_none(), "{n} {a}");

@@ -1,4 +1,4 @@
-//! 設定與執行狀態。預設放在使用者資料夾的 `.tingbo`，可用 `TINGBO_HOME` 改位置。
+//! 設定與執行狀態。位置見 `home.rs`。
 use crate::error::{Error, Result, err};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{fs, path::PathBuf};
@@ -45,10 +45,16 @@ pub struct State {
     /// 這次播放用的緩衝秒數。
     pub buffer: u32,
     pub port: u16,
+    /// good / speaker（音響的 Wi-Fi 不穩）/ computer（電腦到路由器不穩）/ unknown
+    pub network: String,
     pub position: Option<String>,
     pub reconnects: u32,
     /// 同時播放的電腦輸出：id → playing / failed
     pub outputs: std::collections::HashMap<String, String>,
+    /// 漸強的目標音量；沒有在漸強時是 None。
+    pub fading_to: Option<u32>,
+    /// 正在阻止電腦睡眠。
+    pub awake: bool,
     pub error: Option<Error>,
 }
 
@@ -70,14 +76,7 @@ impl Default for Remote {
     }
 }
 
-pub fn home() -> PathBuf {
-    std::env::var_os("TINGBO_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_else(|| ".".into()))
-                .join(".tingbo")
-        })
-}
+pub use crate::home::dir as home;
 pub fn path(name: &str) -> PathBuf {
     home().join(name)
 }
@@ -87,8 +86,12 @@ pub fn read<T: DeserializeOwned + Default>(name: &str) -> Result<T> {
         Ok(b) => serde_json::from_slice(&b).map_err(|e| {
             err(
                 "internal",
-                format!("{} 格式錯誤：{e}", path(name).display()),
-                "修正或移走這個檔案",
+                t!(
+                    "{file} is damaged: {why}",
+                    file = path(name).display(),
+                    why = e
+                ),
+                t!("Repair the file or move it away"),
             )
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
@@ -109,6 +112,62 @@ pub fn write<T: Serialize>(name: &str, v: &T) -> Result<()> {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     Err(last.expect("至少試過一次").into())
+}
+
+/// 改名前的設定資料夾，以及要帶過來的檔案。執行狀態、鎖與日誌不帶。
+const OLD: &str = ".tingbo";
+const KEEP: [&str; 7] = [
+    "config.json",
+    "scenes.json",
+    "outputs.json",
+    "remote.json",
+    "auto.json",
+    "mic.json",
+    "hotkeys.off",
+];
+
+/// 第一次執行時，把改名前（Tingbo）的設定複製過來。只複製，舊資料夾留著，要退回舊版時還能用。
+/// 先放進暫存資料夾再一次改名，所以新資料夾只要存在，內容就是完整的。
+pub fn adopt_old() -> Result<()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock();
+    let (old, new) = (crate::home::user(OLD), home());
+    if std::env::var_os(crate::home::VAR).is_some()
+        || new.exists()
+        || !old.join("config.json").exists()
+    {
+        return Ok(());
+    }
+    // 舊版還在執行時，兩邊會搶同一台音響，設定也還可能再改。
+    for name in ["worker.lock", "remote.lock"] {
+        let busy = fs::File::open(old.join(name))
+            .is_ok_and(|f| matches!(f.try_lock(), Err(fs::TryLockError::WouldBlock)));
+        if busy {
+            return Err(err(
+                "old_version_running",
+                t!("The old version, Tingbo, is still running"),
+                t!(
+                    "Right-click the Tingbo icon in the taskbar, choose “停止播放並結束” (stop and quit), end any tingbo.exe left in Task Manager, then try again"
+                ),
+            ));
+        }
+    }
+    let tmp = crate::home::user(&format!(".encorecast.{}.tmp", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    let made = fs::create_dir_all(&tmp).and_then(|()| {
+        for name in KEEP.iter().filter(|n| old.join(n).exists()) {
+            fs::copy(old.join(name), tmp.join(name))?;
+        }
+        fs::rename(&tmp, &new)
+    });
+    if made.is_err() {
+        let _ = fs::remove_dir_all(&tmp);
+        // 同時啟動的另一個指令已經做完。
+        if new.exists() {
+            return Ok(());
+        }
+    }
+    Ok(made?)
 }
 
 impl Config {
@@ -149,13 +208,16 @@ impl State {
 pub fn try_lock() -> Result<Option<fs::File>> {
     lock("worker.lock")
 }
-pub fn lock(name: &str) -> Result<Option<fs::File>> {
+pub fn open_lock(name: &str) -> Result<fs::File> {
     fs::create_dir_all(home())?;
-    let f = fs::OpenOptions::new()
+    Ok(fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(path(name))?;
+        .open(path(name))?)
+}
+pub fn lock(name: &str) -> Result<Option<fs::File>> {
+    let f = open_lock(name)?;
     match f.try_lock() {
         Ok(()) => Ok(Some(f)),
         Err(fs::TryLockError::WouldBlock) => Ok(None),

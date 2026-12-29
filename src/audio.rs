@@ -24,13 +24,13 @@ pub struct Source {
 
 /// 測試用：不碰真實音訊裝置。正式版（release）沒有這個開關。
 pub fn fake() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("TINGBO_FAKE_AUDIO").is_some()
+    cfg!(debug_assertions) && std::env::var_os("ENCORECAST_FAKE_AUDIO").is_some()
 }
 fn fail(e: windows::core::Error) -> Error {
     err(
         "audio_failed",
-        format!("Windows 音訊錯誤：{e}"),
-        "確認 Windows 至少有一個啟用的音訊輸出",
+        t!("Windows audio error: {why}", why = e),
+        t!("Make sure Windows has at least one enabled audio output"),
     )
 }
 
@@ -132,8 +132,8 @@ pub fn pick_mic(want: &str) -> Result<Source> {
         .ok_or_else(|| {
             err(
                 "source_not_found",
-                format!("找不到麥克風：{want}"),
-                "確認麥克風已連上",
+                t!("Microphone not found: {name}", name = want),
+                t!("Make sure the microphone is connected"),
             )
         })
 }
@@ -156,7 +156,7 @@ pub fn pick(want: Option<&str>) -> Result<Source> {
         .iter()
         .map(|s| s.name.as_str())
         .collect::<Vec<_>>()
-        .join("、");
+        .join(&t!(", "));
     let hit: Vec<&Source> = match want {
         None => all.iter().filter(|s| s.default).collect(),
         Some(w) => {
@@ -178,13 +178,16 @@ pub fn pick(want: Option<&str>) -> Result<Source> {
         [s] => Ok((*s).clone()),
         [] => Err(err(
             "source_not_found",
-            format!("找不到音訊輸出：{}", want.unwrap_or("（預設）")),
-            format!("用 --source 指定其中一個：{names}"),
+            t!(
+                "Audio output not found: {name}",
+                name = want.unwrap_or(&t!("(default)"))
+            ),
+            t!("Choose one with --source: {names}", names = names),
         )),
         _ => Err(err(
             "source_not_found",
-            "有多個音訊輸出符合",
-            format!("用更完整的名稱指定：{names}"),
+            t!("More than one audio output matches"),
+            t!("Use a more complete name: {names}", names = names),
         )),
     }
 }
@@ -223,7 +226,8 @@ impl Endpoint {
     }
     pub fn peak(&self) -> Result<f32> {
         let Some((_, m)) = &self.0 else {
-            return Ok(0.5);
+            let f = std::fs::read_to_string(crate::store::path("fake.peak"));
+            return Ok(f.ok().and_then(|p| p.parse().ok()).unwrap_or(0.5));
         };
         unsafe { m.GetPeakValue().map_err(fail) }
     }

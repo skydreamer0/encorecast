@@ -76,15 +76,18 @@ pub fn url(ip: IpAddr, port: u16, f: &Format) -> String {
 }
 
 pub fn find(cfg: &Config) -> Result<PathBuf> {
-    let env = std::env::var_os("TINGBO_ENGINE").map(PathBuf::from);
+    let env = std::env::var_os("ENCORECAST_ENGINE").map(PathBuf::from);
     let installed = std::env::var_os("ProgramFiles")
         .map(|p| PathBuf::from(p).join("swyh-rs").join("swyh-rs-cli.exe"));
     let tried = env.or(cfg.engine.clone()).or(installed);
     tried.clone().filter(|p| p.is_file()).ok_or_else(|| {
         err(
             "engine_missing",
-            format!("找不到聲音引擎：{}", tried.unwrap_or_default().display()),
-            "安裝 swyh-rs：winget install dheijl.swyh-rs",
+            t!(
+                "Audio engine not found: {file}",
+                file = tried.unwrap_or_default().display()
+            ),
+            t!("Install swyh-rs: winget install dheijl.swyh-rs"),
         )
     })
 }
@@ -156,8 +159,8 @@ impl Engine {
             .map_err(|e| {
                 err(
                     "engine_failed",
-                    format!("無法執行聲音引擎：{e}"),
-                    "重新安裝 swyh-rs",
+                    t!("Could not run the audio engine: {why}", why = e),
+                    t!("Reinstall swyh-rs"),
                 )
             })?;
         // 我們結束時（包括當掉），系統會一併關掉引擎，不留下占用連接埠的程式。
@@ -178,8 +181,8 @@ impl Engine {
                 let _ = child.kill();
                 err(
                     "engine_failed",
-                    format!("無法管理聲音引擎：{e}"),
-                    "重試一次",
+                    t!("Could not manage the audio engine: {why}", why = e),
+                    t!("Try again"),
                 )
             })?
         };
@@ -198,8 +201,8 @@ impl Engine {
         }
         Err(err(
             "engine_failed",
-            "聲音引擎沒有開始提供串流",
-            format!("查看 {}", store::path("engine.log").display()),
+            t!("The audio engine did not start streaming"),
+            t!("See {file}", file = store::path("engine.log").display()),
         ))
     }
     pub fn alive(&mut self) -> bool {
